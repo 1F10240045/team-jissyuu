@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pedometer/pedometer.dart';
 
 import '../models/walk_log.dart';
@@ -69,12 +70,32 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     _stepSubscription = _walkLogService.stepCountStream.listen(
       (StepCount event) {
         if (!mounted) return;
+        final todayKey = _walkLogService.getTodayDateString();
+        final savedBaseDate =
+            WebMotionHelper.loadLocalData('androidBaseDate');
+        final savedBaseSteps = int.tryParse(
+          WebMotionHelper.loadLocalData('androidBaseSteps'),
+        );
+
+        int baseSteps;
+        if (savedBaseDate == todayKey &&
+            savedBaseSteps != null &&
+            event.steps >= savedBaseSteps) {
+          baseSteps = savedBaseSteps;
+        } else {
+          // 当日の初回取得時（または端末再起動でカウンターがリセットされた場合）に基準値を保存
+          baseSteps = (event.steps - _steps) >= 0 ? (event.steps - _steps) : 0;
+          WebMotionHelper.saveLocalData('androidBaseDate', todayKey);
+          WebMotionHelper.saveLocalData('androidBaseSteps', '$baseSteps');
+        }
+
         setState(() {
-          _initialSensorSteps ??= event.steps - _steps;
+          _initialSensorSteps = baseSteps;
           final calculated = event.steps - _initialSensorSteps!;
           _steps = calculated >= 0 ? calculated : event.steps;
           WalkLogService.currentTodaySteps = _steps;
         });
+        WalkLogService.persistToLocalStorage();
         _scheduleAutoSave();
       },
       onError: (error) {
@@ -151,6 +172,157 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     });
     WalkLogService.persistToLocalStorage();
     _scheduleAutoSave();
+  }
+
+  /// iPhone「ヘルスケア」の今日1日全体の歩数を同期するダイアログ
+  void _showHealthSyncDialog() {
+    final TextEditingController stepsController = TextEditingController(
+      text: _steps > 0 ? '$_steps' : '',
+    );
+    const shortcutBaseUrl =
+        'https://1f10240045.github.io/team-jissyuu/?steps=';
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.favorite, color: Colors.redAccent),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'iPhoneヘルスケアと同期',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '朝起きてから「ヘルスケア」アプリに記録されている今日1日全体の歩数を入力して同期できます。',
+                  style: TextStyle(fontSize: 14, color: Colors.black87),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: stepsController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: '本日の合計歩数（ヘルスケア値）',
+                    hintText: '例: 5432',
+                    suffixText: '歩',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '💡 ショートカット自動連携（上級者向け）',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'iPhone標準「ショートカット」アプリで、ヘルスケアの歩数を以下のURL末尾に付けて開くと自動で取り込めます：',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        shortcutBaseUrl,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.blue.shade800,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: const Text(
+                            '連携URLをコピー',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          onPressed: () {
+                            Clipboard.setData(
+                              const ClipboardData(text: shortcutBaseUrl),
+                            );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('連携用URLをコピーしました'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('キャンセル'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.sync),
+              label: const Text('反映する'),
+              onPressed: () {
+                final parsed = int.tryParse(stepsController.text.trim());
+                if (parsed == null || parsed < 0 || parsed > 200000) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('0〜200,000の有効な歩数を入力してください'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext);
+                setState(() {
+                  _steps = parsed;
+                  WalkLogService.currentTodaySteps = parsed;
+                  _status = '❤️ ヘルスケアの本日の歩数（$parsed歩）を同期しました';
+                });
+                WalkLogService.persistToLocalStorage();
+                _scheduleAutoSave();
+              },
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _saveToFirestore({bool isAuto = false}) async {
@@ -255,7 +427,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
             const SizedBox(height: 14),
 
-            // ★ iPhone / スマホWeb 用：モーションセンサー起動ボタン
+            // ★ iPhone / スマホWeb 用：モーションセンサー起動ボタン ＋ ヘルスケア1日分同期ボタン
             if (kIsWeb) ...[
               ElevatedButton.icon(
                 icon: Icon(
@@ -288,6 +460,31 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                   ),
                 ),
                 onPressed: _enableWebMotionSensor,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.favorite, color: Colors.redAccent),
+                label: const Text(
+                  '❤️ iPhone「ヘルスケア」の1日全体の歩数を同期',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade300),
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _showHealthSyncDialog,
               ),
               const SizedBox(height: 14),
             ],

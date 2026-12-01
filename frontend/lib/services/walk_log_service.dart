@@ -60,6 +60,39 @@ class WalkLogService {
   /// チーム一覧（新規作成や参加状態もlocalStorageに自動保存）
   static List<Team> sharedTeamsList = List<Team>.from(initialTeams);
 
+  /// 過去の日次歩行履歴（日付が変わった際に前日1日分の合計歩数を自動アーカイブ＆localStorage保存）
+  static List<Map<String, dynamic>> pastHistoryLogs = [
+    {
+      'date': '2026/11/24',
+      'steps': 5420,
+      'distance': 3.36,
+      'calories': 217,
+      'duration': 68,
+    },
+    {
+      'date': '2026/11/23',
+      'steps': 4800,
+      'distance': 2.98,
+      'calories': 192,
+      'duration': 60,
+    },
+    {
+      'date': '2026/11/22',
+      'steps': 6150,
+      'distance': 3.81,
+      'calories': 246,
+      'duration': 77,
+    },
+  ];
+
+  static String _staticTodayString() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
   /// アプリ起動時にスマホ本体（ブラウザのlocalStorage）から前回の状態を自動復元
   static void initFromLocalStorage() {
     if (_initializedFromStorage) return;
@@ -98,18 +131,56 @@ class WalkLogService {
       currentUserHeightCm = savedHeight;
     }
 
-    final savedSteps = int.tryParse(
-      WebMotionHelper.loadLocalData('todaySteps'),
-    );
-    if (savedSteps != null && savedSteps >= 0) {
-      currentTodaySteps = savedSteps;
+    // 過去履歴の復元
+    final savedHistoryJson = WebMotionHelper.loadLocalData('historyJson');
+    if (savedHistoryJson.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(savedHistoryJson) as List<dynamic>;
+        pastHistoryLogs = decoded
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      } catch (_) {}
     }
 
-    final savedGps = double.tryParse(
-      WebMotionHelper.loadLocalData('gpsMeters'),
-    );
-    if (savedGps != null && savedGps >= 0) {
-      currentGpsDistanceMeters = savedGps;
+    final todayKey = _staticTodayString();
+    final savedDate = WebMotionHelper.loadLocalData('todayDate');
+    final savedSteps =
+        int.tryParse(WebMotionHelper.loadLocalData('todaySteps')) ?? 0;
+    final savedGps =
+        double.tryParse(WebMotionHelper.loadLocalData('gpsMeters')) ?? 0.0;
+
+    if (savedDate.isNotEmpty && savedDate != todayKey) {
+      // 日付が変わっていた場合：前日1日分の歩数を過去の歩行履歴に自動アーカイブし、今日を0歩から開始
+      if (savedSteps > 0) {
+        final prevDateSlash = savedDate.replaceAll('-', '/');
+        final alreadyArchived = pastHistoryLogs.any(
+          (h) => h['date'].toString() == prevDateSlash,
+        );
+        if (!alreadyArchived) {
+          pastHistoryLogs.insert(0, {
+            'date': prevDateSlash,
+            'steps': savedSteps,
+            'distance': WalkLog.calculateDistanceKm(
+              savedSteps,
+              gpsMeters: savedGps,
+            ),
+            'calories': WalkLog.calculateCalories(savedSteps),
+            'duration': WalkLog.calculateEstimatedMinutes(savedSteps),
+          });
+        }
+      }
+      currentTodaySteps = 0;
+      currentGpsDistanceMeters = 0.0;
+      WebMotionHelper.saveLocalData('todayDate', todayKey);
+      WebMotionHelper.saveLocalData('todaySteps', '0');
+      WebMotionHelper.saveLocalData('gpsMeters', '0.0');
+    } else {
+      // 同じ日の場合：朝からの累計歩数をそのまま継続
+      currentTodaySteps = savedSteps >= 0 ? savedSteps : 0;
+      currentGpsDistanceMeters = savedGps >= 0 ? savedGps : 0.0;
+      if (savedDate.isEmpty) {
+        WebMotionHelper.saveLocalData('todayDate', todayKey);
+      }
     }
 
     final savedTeamId = WebMotionHelper.loadLocalData('teamId');
@@ -163,6 +234,7 @@ class WalkLogService {
 
   /// 現在のプロフィール・歩数・フレンド・チーム状態をスマホ本体（localStorage）へ即座に自動保存
   static void persistToLocalStorage() {
+    WebMotionHelper.saveLocalData('todayDate', _staticTodayString());
     WebMotionHelper.saveLocalData('accountId', currentAccountId);
     WebMotionHelper.saveLocalData('userName', currentUserName);
     WebMotionHelper.saveLocalData('userDistrict', currentUserDistrict);
@@ -186,6 +258,10 @@ class WalkLogService {
       WebMotionHelper.saveLocalData(
         'friendsJson',
         jsonEncode(sharedFriendsList),
+      );
+      WebMotionHelper.saveLocalData(
+        'historyJson',
+        jsonEncode(pastHistoryLogs),
       );
       final teamsSerializable = sharedTeamsList
           .map(

@@ -27,7 +27,7 @@ class _RecordScreenState extends State<RecordScreen> {
     _loadFromFirestoreIfAvailable();
   }
 
-  /// 本日の最新歩数と過去のサンプル履歴を合体して表示用リストを生成
+  /// 本日の最新歩数と過去の自動アーカイブ履歴（WalkLogService.pastHistoryLogs）を合体して表示
   void _buildLogsWithToday() {
     final todayDateStr = _walkLogService
         .getTodayDateString()
@@ -45,30 +45,10 @@ class _RecordScreenState extends State<RecordScreen> {
         'duration': todayDuration,
         'isToday': true,
       },
-      {
-        'date': '2026/11/10',
-        'steps': 4800,
-        'distance': 3.3,
-        'calories': 165,
-        'duration': 40,
-        'isToday': false,
-      },
-      {
-        'date': '2026/11/09',
-        'steps': 3900,
-        'distance': 2.7,
-        'calories': 135,
-        'duration': 35,
-        'isToday': false,
-      },
-      {
-        'date': '2026/11/08',
-        'steps': 6100,
-        'distance': 4.2,
-        'calories': 210,
-        'duration': 55,
-        'isToday': false,
-      },
+      ...WalkLogService.pastHistoryLogs.map((h) => {
+            ...h,
+            'isToday': false,
+          }),
     ];
   }
 

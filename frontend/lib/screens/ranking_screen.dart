@@ -300,7 +300,7 @@ class _RankingScreenState extends State<RankingScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '達成率 ${ward.achievementRate.toStringAsFixed(1)}%',
+                  '${ward.totalDistanceKm.toStringAsFixed(2)} km',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -312,7 +312,7 @@ class _RankingScreenState extends State<RankingScreen> {
                   style: const TextStyle(fontSize: 14, color: Colors.grey),
                 ),
                 Text(
-                  '${ward.totalDistanceKm.toStringAsFixed(1)} km',
+                  '達成率 ${ward.achievementRate.toStringAsFixed(1)}%',
                   style: const TextStyle(fontSize: 13, color: Colors.grey),
                 ),
               ],

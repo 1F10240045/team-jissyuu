@@ -291,158 +291,177 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
 
               // 2. 中央のエリア（チームボタン + 23区対抗表彰台 トップ3）
-              // Expanded で残り高さに自動フィットするため絶対に画面からはみ出ない
+              // スマホ画面でも大きくなりすぎないよう maxHeight を制限しつつ、狭い画面では自動縮小
               Expanded(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black12,
-                        blurRadius: 4,
-                        offset: Offset(0, 2),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 155),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // チームボタン
-                      InkWell(
-                        onTap: () =>
-                            _navigateAndRefresh(const TeamMainNavigation()),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black12,
+                            blurRadius: 4,
+                            offset: Offset(0, 2),
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // チームボタン
+                          InkWell(
+                            onTap: () =>
+                                _navigateAndRefresh(const TeamMainNavigation()),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.green, width: 1.5),
-                          ),
-                          child: const Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.groups, size: 30, color: Colors.green),
-                              SizedBox(height: 4),
-                              Text(
-                                'チーム',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.green,
-                                ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(width: 10),
-
-                      // 表彰台（上位3区）
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () =>
-                              _navigateAndRefresh(const RankingScreen()),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final availH = (constraints.maxHeight - 28).clamp(
-                                60.0,
-                                150.0,
-                              );
-                              return Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              decoration: BoxDecoration(
+                                color: Colors.green.shade50,
+                                borderRadius: BorderRadius.circular(12),
+                                border:
+                                    Border.all(color: Colors.green, width: 1.5),
+                              ),
+                              child: const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.emoji_events,
-                                        color: Colors.amber,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Flexible(
-                                        child: Text(
-                                          '23区対抗 トップ3',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.black87,
-                                          ),
-                                        ),
-                                      ),
-                                      if (_isLoadingRanking) ...[
-                                        const SizedBox(width: 6),
-                                        const SizedBox(
-                                          width: 10,
-                                          height: 10,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  Expanded(
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        if (_topWards.length > 1)
-                                          Expanded(
-                                            child: _buildPodiumBlock(
-                                              _topWards[1].district,
-                                              _topWards[1].rank,
-                                              _topWards[1].achievementRate,
-                                              (availH * 0.44).clamp(28.0, 68.0),
-                                            ),
-                                          ),
-                                        const SizedBox(width: 6),
-                                        if (_topWards.isNotEmpty)
-                                          Expanded(
-                                            child: _buildPodiumBlock(
-                                              _topWards[0].district,
-                                              _topWards[0].rank,
-                                              _topWards[0].achievementRate,
-                                              (availH * 0.58).clamp(36.0, 88.0),
-                                            ),
-                                          ),
-                                        const SizedBox(width: 6),
-                                        if (_topWards.length > 2)
-                                          Expanded(
-                                            child: _buildPodiumBlock(
-                                              _topWards[2].district,
-                                              _topWards[2].rank,
-                                              _topWards[2].achievementRate,
-                                              (availH * 0.34).clamp(24.0, 52.0),
-                                            ),
-                                          ),
-                                      ],
+                                  Icon(Icons.groups,
+                                      size: 26, color: Colors.green),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'チーム',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.green,
                                     ),
                                   ),
                                 ],
-                              );
-                            },
+                              ),
+                            ),
                           ),
-                        ),
+
+                          const SizedBox(width: 8),
+
+                          // 表彰台（上位3区・スマホ向けにコンパクト＆文字溢れ防止）
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () =>
+                                  _navigateAndRefresh(const RankingScreen()),
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.15,
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final availH =
+                                        (constraints.maxHeight - 24).clamp(
+                                      44.0,
+                                      96.0,
+                                    );
+                                    return Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.emoji_events,
+                                              color: Colors.amber,
+                                              size: 16,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Flexible(
+                                              child: Text(
+                                                '23区対抗 トップ3',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.black87,
+                                                ),
+                                              ),
+                                            ),
+                                            if (_isLoadingRanking) ...[
+                                              const SizedBox(width: 6),
+                                              const SizedBox(
+                                                width: 10,
+                                                height: 10,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        Expanded(
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceEvenly,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              if (_topWards.length > 1)
+                                                Expanded(
+                                                  child: _buildPodiumBlock(
+                                                    _topWards[1].district,
+                                                    _topWards[1].rank,
+                                                    _topWards[1]
+                                                        .totalDistanceKm,
+                                                    (availH * 0.34)
+                                                        .clamp(20.0, 32.0),
+                                                  ),
+                                                ),
+                                              const SizedBox(width: 4),
+                                              if (_topWards.isNotEmpty)
+                                                Expanded(
+                                                  child: _buildPodiumBlock(
+                                                    _topWards[0].district,
+                                                    _topWards[0].rank,
+                                                    _topWards[0]
+                                                        .totalDistanceKm,
+                                                    (availH * 0.46)
+                                                        .clamp(26.0, 44.0),
+                                                  ),
+                                                ),
+                                              const SizedBox(width: 4),
+                                              if (_topWards.length > 2)
+                                                Expanded(
+                                                  child: _buildPodiumBlock(
+                                                    _topWards[2].district,
+                                                    _topWards[2].rank,
+                                                    _topWards[2]
+                                                        .totalDistanceKm,
+                                                    (availH * 0.25)
+                                                        .clamp(16.0, 24.0),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -624,7 +643,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildPodiumBlock(
     String district,
     int rank,
-    double achievementRate,
+    double totalDistanceKm,
     double height,
   ) {
     final color = rank == 1
@@ -642,12 +661,14 @@ class _HomeScreenState extends State<HomeScreen> {
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
         ),
         Text(
-          '${achievementRate.toStringAsFixed(0)}%',
+          '${totalDistanceKm.toStringAsFixed(1)}km',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: FontWeight.w600,
             color: Colors.grey.shade700,
           ),
@@ -658,12 +679,12 @@ class _HomeScreenState extends State<HomeScreen> {
           height: height,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
           ),
           child: Center(
             child: Text(
               '$rank位',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
             ),
           ),
         ),

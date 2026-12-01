@@ -21,26 +21,6 @@
   <link rel="manifest" href="manifest.json">
 
   <script>
-    // 0. URLパラメータ (?steps=XXXX) から iPhone「ヘルスケア」ショートカット連携の今日1日の歩数を自動取得
-    (function() {
-      try {
-        var params = new URLSearchParams(window.location.search);
-        var healthStepsStr = params.get('steps') || params.get('health_steps');
-        if (healthStepsStr) {
-          var parsedSteps = parseInt(healthStepsStr.replace(/[^0-9]/g, ''), 10);
-          if (!isNaN(parsedSteps) && parsedSteps >= 0 && parsedSteps <= 200000) {
-            var now = new Date();
-            var todayKey = now.getFullYear() + '-' +
-              String(now.getMonth() + 1).padStart(2, '0') + '-' +
-              String(now.getDate()).padStart(2, '0');
-            window.localStorage.setItem('walk23_todayDate', todayKey);
-            window.localStorage.setItem('walk23_todaySteps', String(parsedSteps));
-            window.localStorage.setItem('walk23_lastHealthSync', String(parsedSteps));
-          }
-        }
-      } catch (_) {}
-    })();
-
     // 1. iPhone (iOS Safari / LINE) & Android Web 向けの加速度センサー歩数計ブリッジ
     window._webStepCount = 0;
     window._webMotionActive = false;

@@ -26,9 +26,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   int? _initialSensorSteps;
   int _lastWebRawSteps = 0;
   bool _webSensorActive = false;
-  String _status = '歩数センサー初期化中...';
-  bool _isSaving = false;
-  String _syncStatus = '自動保存モード：有効';
 
   @override
   void initState() {
@@ -46,25 +43,13 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
   Future<void> _initPedometer() async {
     if (kIsWeb) {
-      setState(() {
-        _status = 'iPhone/スマホの方は下の「スマホセンサーで計測開始」を押してください';
-      });
       return;
     }
 
     bool granted = await _walkLogService.requestPermission();
-    if (!granted) {
-      if (!mounted) return;
-      setState(() {
-        _status = 'センサー未許可 / エミュレータ環境（下のボタンで歩数加算＆自動保存）';
-      });
+    if (!granted || !mounted) {
       return;
     }
-
-    if (!mounted) return;
-    setState(() {
-      _status = 'スマホ歩数センサーで自動計測・自動保存中';
-    });
 
     _stepSubscription = _walkLogService.stepCountStream.listen(
       (StepCount event) {
@@ -97,16 +82,11 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         WalkLogService.persistToLocalStorage();
         _scheduleAutoSave();
       },
-      onError: (error) {
-        if (!mounted) return;
-        setState(() {
-          _status = 'センサー非対応環境（テストボタンで動作確認可）';
-        });
-      },
+      onError: (_) {},
     );
   }
 
-  /// iPhone (Safari / LINE) 等の Web モーションセンサーを有効化して歩行カウントを開始
+  /// スマホブラウザのモーションセンサーを有効化して歩行カウントを開始
   Future<void> _enableWebMotionSensor() async {
     final result = await WebMotionHelper.requestPermission();
     if (!mounted) return;
@@ -115,7 +95,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       _lastWebRawSteps = WebMotionHelper.getStepCount();
       setState(() {
         _webSensorActive = true;
-        _status = '🟢 iPhoneモーションセンサー計測中！（スマホを持って歩いてください）';
       });
 
       _webMotionPollTimer?.cancel();
@@ -142,67 +121,29 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         },
       );
     } else if (result == 'denied') {
-      setState(() {
-        _status = '⚠️ モーションセンサーが拒否されました（Safariの再読み込みで再試行可）';
-      });
-    } else {
-      setState(() {
-        _status = '⚠️ モーションセンサーはHTTPS接続時（公開URL）のiPhoneで動作します';
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('センサーが拒否されました。ページを再読み込みして許可してください。'),
+        ),
+      );
     }
   }
 
-  /// 歩数が連続で増えた際に通信が集中しないよう、1.5秒後に自動でFirestoreへ保存する
+  /// 歩数が連続で増えた際に通信が集中しないよう、1.5秒後に自動で保存する
   void _scheduleAutoSave() {
-    setState(() {
-      _syncStatus = '🔄 歩数の変化を検知：自動保存を準備中...';
-    });
     _autoSaveDebounce?.cancel();
     _autoSaveDebounce = Timer(const Duration(milliseconds: 1500), () {
-      _saveToFirestore(isAuto: true);
+      _saveToFirestore();
     });
   }
 
-  Future<void> _saveToFirestore({bool isAuto = false}) async {
+  Future<void> _saveToFirestore() async {
     if (!mounted) return;
-    setState(() {
-      _isSaving = true;
-      _syncStatus = '☁️ Firestoreへ自動同期中...';
-    });
-
     try {
-      final savedLog = await _walkLogService
+      await _walkLogService
           .saveWalkLog(steps: _steps)
           .timeout(const Duration(milliseconds: 1200));
-
-      if (!mounted) return;
-      final now = TimeOfDay.now();
-      final timeStr =
-          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-
-      setState(() {
-        _isSaving = false;
-        _syncStatus =
-            '✅ 自動保存済み ($timeStr 時点: ${savedLog.steps}歩)';
-      });
-
-      if (!isAuto) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('最新の歩数データを保存しました！'),
-            backgroundColor: AppTheme.primaryColor,
-            duration: Duration(seconds: 2),
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      final distKm = WalkLog.calculateDistanceKm(_steps);
-      setState(() {
-        _isSaving = false;
-        _syncStatus = '✅ 自動保存完了（$_steps歩 / ${distKm}km）';
-      });
-    }
+    } catch (_) {}
   }
 
   @override
@@ -211,10 +152,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     final distanceKm = WalkLog.calculateDistanceKm(_steps);
     final caloriesKcal = WalkLog.calculateCalories(_steps);
     final durationMin = WalkLog.calculateEstimatedMinutes(_steps);
-    final strideCm = (WalkLog.calculateStrideMeters() * 100).round();
-    final heightInfo = WalkLogService.currentUserHeightCm != null
-        ? '${WalkLogService.currentUserAgeGroup}・身長${WalkLogService.currentUserHeightCm!.toInt()}cm'
-        : '${WalkLogService.currentUserAgeGroup}平均';
 
     return Scaffold(
       appBar: AppBar(title: const Text('運動・歩数計測')),
@@ -223,61 +160,19 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 0. 自動保存ステータスバー
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.green.shade300),
-              ),
-              child: Row(
-                children: [
-                  if (_isSaving)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppTheme.primaryColor,
-                      ),
-                    )
-                  else
-                    const Icon(
-                      Icons.cloud_done,
-                      color: AppTheme.primaryColor,
-                      size: 22,
-                    ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _syncStatus,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // ★ iPhone / スマホWeb 用：モーションセンサー起動ボタン ＋ ヘルスケア1日分同期ボタン
+            // スマホWeb用：計測開始ボタン
             if (kIsWeb) ...[
               ElevatedButton.icon(
                 icon: Icon(
                   _webSensorActive
-                      ? Icons.sensors
-                      : Icons.phone_iphone,
+                      ? Icons.directions_walk
+                      : Icons.play_arrow_rounded,
                   size: 24,
                 ),
                 label: Text(
                   _webSensorActive
-                      ? '🟢 iPhoneセンサー計測中！（歩いてみましょう）'
-                      : '📱 iPhoneの歩数センサーで計測開始',
+                      ? '計測中！（画面を開いたまま歩いてみましょう）'
+                      : '歩数計測をはじめる',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 16,
@@ -410,80 +305,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                   ),
                 ),
               ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // 歩幅＆歩行中限定GPSハイブリッド距離算出の説明バッジ
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.blue.shade200),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.straighten, color: Colors.blue.shade700, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '距離算出: 1歩 約${strideCm}cm（$heightInfo）＋歩行・ランニングGPSハイブリッド（時速18km超の電車・車は自動除外）',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // センサー状態表示
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.sensors, color: Colors.blueGrey),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'センサー状態: $_status',
-                      style:
-                          const TextStyle(fontSize: 13, color: Colors.black87),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // 3. 手動で即時同期したい場合の補助ボタン
-            ElevatedButton.icon(
-              icon: const Icon(Icons.sync, size: 22),
-              label: const Text(
-                '今すぐ手動で同期する',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed:
-                  _isSaving ? null : () => _saveToFirestore(isAuto: false),
             ),
           ],
         ),

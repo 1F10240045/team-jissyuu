@@ -17,7 +17,7 @@ void main() async {
   final savedScale = double.tryParse(
     WebMotionHelper.loadLocalData('fontScale'),
   );
-  if (savedScale != null && savedScale >= 1.0 && savedScale <= 1.4) {
+  if (savedScale != null && savedScale >= 1.3 && savedScale <= 1.65) {
     MyApp.fontScaleNotifier.value = savedScale;
   }
 
@@ -43,25 +43,25 @@ void main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  /// シニア向け文字サイズ倍率（1.0: 標準, 1.15: 大, 1.3: 特大）
+  /// シニア向け文字サイズ倍率（1.3: 標準, 1.45: 大, 1.6: 特大）
   static final ValueNotifier<double> fontScaleNotifier =
-      ValueNotifier<double>(1.15);
+      ValueNotifier<double>(1.3);
 
   static String get fontScaleLabel {
     final s = fontScaleNotifier.value;
-    if (s >= 1.25) return '特大';
-    if (s >= 1.1) return '大';
+    if (s >= 1.55) return '特大';
+    if (s >= 1.4) return '大';
     return '標準';
   }
 
   static void cycleFontScale() {
     final s = fontScaleNotifier.value;
-    if (s < 1.1) {
-      fontScaleNotifier.value = 1.15; // 大
-    } else if (s < 1.25) {
-      fontScaleNotifier.value = 1.3; // 特大
+    if (s < 1.4) {
+      fontScaleNotifier.value = 1.45; // 大
+    } else if (s < 1.55) {
+      fontScaleNotifier.value = 1.6; // 特大
     } else {
-      fontScaleNotifier.value = 1.0; // 標準
+      fontScaleNotifier.value = 1.3; // 標準
     }
     WebMotionHelper.saveLocalData(
       'fontScale',

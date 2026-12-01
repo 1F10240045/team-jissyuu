@@ -164,16 +164,6 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     });
   }
 
-  void _addTestSteps(int amount) {
-    setState(() {
-      _steps += amount;
-      WalkLogService.currentTodaySteps = _steps;
-      _status = 'テストデータ（+$amount歩）適用中';
-    });
-    WalkLogService.persistToLocalStorage();
-    _scheduleAutoSave();
-  }
-
   /// iPhone「ヘルスケア」の今日1日全体の歩数を同期するダイアログ
   void _showHealthSyncDialog() {
     final TextEditingController stepsController = TextEditingController(
@@ -654,42 +644,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
             const SizedBox(height: 24),
 
-            // 3. エミュレータ・デモ検証用の歩数加算ボタン
-            const Text(
-              '🛠 デモ・動作確認用ツール（押すと自動保存されます）',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.directions_walk),
-                    label: const Text('+100歩', style: TextStyle(fontSize: 16)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => _addTestSteps(100),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.directions_run),
-                    label:
-                        const Text('+1,000歩', style: TextStyle(fontSize: 16)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => _addTestSteps(1000),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // 4. 手動で即時同期したい場合の補助ボタン
+            // 3. 手動で即時同期したい場合の補助ボタン
             ElevatedButton.icon(
               icon: const Icon(Icons.sync, size: 22),
               label: const Text(

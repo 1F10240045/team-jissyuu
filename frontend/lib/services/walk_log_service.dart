@@ -294,44 +294,42 @@ class WalkLogService {
   }
 
   /// ホーム画面の表彰台とランキング画面で共通使用するリアルタイム23区ランキング計算
+  /// ダミーの23区データは使わず、実際のユーザーの距離・歩数のみを加算する
   static List<WardRanking> computeRealtimeWardRankings() {
     final mySteps = currentTodaySteps;
     final myDistrict = currentUserDistrict;
+    final myDistKm = WalkLog.calculateDistanceKm(mySteps);
     final rawList = <WardRanking>[];
 
-    for (final raw in initialDistrictRankings) {
-      final item = raw as Map<String, dynamic>;
-      final district = item['district'] as String;
+    for (final district in tokyo23Wards) {
       final isMyWard = district == myDistrict;
-
-      final baseSteps = (item['totalSteps'] as num).toInt();
-      final baseDist = (item['totalDistanceKm'] as num).toDouble();
-      final baseRate = (item['achievementRate'] as num).toDouble();
-
-      final addedSteps = isMyWard ? mySteps : 0;
-      final addedDist = isMyWard ? WalkLog.calculateDistanceKm(mySteps) : 0.0;
-      // 自分が歩くと自分の区の達成率も上昇する連動ロジック
-      final addedRate = isMyWard
-          ? (mySteps / (currentTargetSteps > 0 ? currentTargetSteps : 8000)) *
-                2.5
+      final wardSteps = isMyWard ? mySteps : 0;
+      final wardDistKm = isMyWard ? myDistKm : 0.0;
+      final wardRate = isMyWard && currentTargetSteps > 0
+          ? ((mySteps / currentTargetSteps) * 100.0).clamp(0.0, 100.0)
           : 0.0;
 
       rawList.add(
         WardRanking(
           rank: 0,
           district: district,
-          achievementRate: (baseRate + addedRate).clamp(0.0, 100.0),
-          totalSteps: baseSteps + addedSteps,
-          totalDistanceKm: baseDist + addedDist,
-          participantCount: isMyWard ? 25 : 20,
+          achievementRate: wardRate,
+          totalSteps: wardSteps,
+          totalDistanceKm: wardDistKm,
+          participantCount: isMyWard ? 1 : 0,
         ),
       );
     }
 
     rawList.sort((a, b) {
-      final cmp = b.achievementRate.compareTo(a.achievementRate);
-      if (cmp != 0) return cmp;
-      return b.totalSteps.compareTo(a.totalSteps);
+      final distCmp = b.totalDistanceKm.compareTo(a.totalDistanceKm);
+      if (distCmp != 0) return distCmp;
+      final stepCmp = b.totalSteps.compareTo(a.totalSteps);
+      if (stepCmp != 0) return stepCmp;
+      // 0km同士のときは自分の区を先頭に表示する
+      if (a.district == myDistrict && b.district != myDistrict) return -1;
+      if (b.district == myDistrict && a.district != myDistrict) return 1;
+      return a.district.compareTo(b.district);
     });
 
     return [

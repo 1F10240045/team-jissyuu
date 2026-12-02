@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/dummy_data.dart';
@@ -58,7 +59,7 @@ class _RankingScreenState extends State<RankingScreen> {
     List<WardRanking> resolvedWards = [];
     List<MemberRanking> resolvedMembers = [];
 
-    // 1. Firestoreから取得を試みる（1.2秒でタイムアウトしてグルグル防止）
+    // 1. Firestoreから23区ランキングを取得（1.2秒でタイムアウトしてグルグル防止）
     try {
       final firestoreWards = await _rankingService
           .getWardRankings(startDate: today, endDate: today)
@@ -67,20 +68,8 @@ class _RankingScreenState extends State<RankingScreen> {
       if (firestoreWards.isNotEmpty) {
         resolvedWards = firestoreWards;
       }
-
-      final firestoreMembers = await _rankingService
-          .getMemberRankings(
-            startDate: today,
-            endDate: today,
-            teamId: 'team_001',
-          )
-          .timeout(const Duration(milliseconds: 1200));
-
-      if (firestoreMembers.isNotEmpty) {
-        resolvedMembers = firestoreMembers;
-      }
     } catch (_) {
-      // エミュレータ未接続時はシードデータ＋本日の自分の歩数を統合
+      // 未接続時はローカルの自分の歩数から算出
     }
 
     // 2. 23区ランキングの構築（ホーム画面の表彰台と完全連動）
@@ -88,39 +77,104 @@ class _RankingScreenState extends State<RankingScreen> {
       resolvedWards = WalkLogService.computeRealtimeWardRankings();
     }
 
-    // 3. フレンド・メンバーランキングの構築（フレンド画面の友達リスト＋自分の最新歩数を完全連動）
-    if (resolvedMembers.isEmpty) {
-      final tempMembers = <MemberRanking>[
-        for (final friend in WalkLogService.sharedFriendsList)
-          MemberRanking(
-            rank: 0,
-            userId: (friend['id'] ?? '').toString(),
-            name: (friend['name'] ?? '').toString(),
-            district: (friend['district'] ?? '世田谷区').toString(),
-            steps: (friend['steps'] as num?)?.toInt() ?? 0,
-          ),
+    // 3. フレンド・メンバーランキングの構築（承認済みフレンド＋自分自身の最新歩数に統一）
+    final myId = WalkLogService.currentAccountId;
+    final friendsMap = <String, Map<String, dynamic>>{};
+
+    for (final f in WalkLogService.sharedFriendsList) {
+      final fid = (f['id'] ?? '').toString();
+      if (fid.isNotEmpty && fid != myId) {
+        friendsMap[fid] = Map<String, dynamic>.from(f);
+      }
+    }
+
+    try {
+      final reqSnap = await FirebaseFirestore.instance
+          .collection('friendRequests')
+          .where('participants', arrayContains: myId)
+          .get()
+          .timeout(const Duration(seconds: 2));
+
+      for (final doc in reqSnap.docs) {
+        final data = doc.data();
+        if (data['status'] != 'accepted') continue;
+        final fromId = (data['fromId'] ?? '').toString();
+        final toId = (data['toId'] ?? '').toString();
+        final isFromMe = fromId == myId;
+        final partnerId = isFromMe ? toId : fromId;
+        if (partnerId.isEmpty || partnerId == myId) continue;
+
+        final partnerName =
+            (isFromMe ? data['toName'] : data['fromName'] ?? partnerId)
+                .toString();
+        final partnerDistrict =
+            (isFromMe ? data['toDistrict'] : data['fromDistrict'] ?? '渋谷区')
+                .toString();
+
+        friendsMap[partnerId] = {
+          'id': partnerId,
+          'name': partnerName,
+          'district': partnerDistrict,
+          'steps': (friendsMap[partnerId]?['steps'] as num?)?.toInt() ?? 0,
+        };
+      }
+
+      // 承認済みフレンドの最新歩数・名前・区を users コレクションから同期
+      for (final fid in friendsMap.keys.toList()) {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(fid)
+            .get()
+            .timeout(const Duration(seconds: 1));
+        if (userDoc.exists && userDoc.data() != null) {
+          final u = userDoc.data()!;
+          final uName = (u['name'] ?? u['displayName'] ?? '').toString();
+          if (uName.isNotEmpty) friendsMap[fid]!['name'] = uName;
+          final uDist = (u['district'] ?? '').toString();
+          if (uDist.isNotEmpty) friendsMap[fid]!['district'] = uDist;
+          friendsMap[fid]!['steps'] =
+              (u['todaySteps'] as num?)?.toInt() ?? friendsMap[fid]!['steps'];
+        }
+      }
+    } catch (_) {}
+
+    final tempMembers = <MemberRanking>[
+      for (final friend in friendsMap.values)
         MemberRanking(
           rank: 0,
-          userId: 'current_user',
-          name: '$myName（あなた）',
-          district: myDistrict,
-          steps: mySteps,
+          userId: (friend['id'] ?? '').toString(),
+          name: (friend['name'] ?? '').toString(),
+          district: (friend['district'] ?? '渋谷区').toString(),
+          steps: (friend['steps'] as num?)?.toInt() ?? 0,
         ),
-      ];
+      MemberRanking(
+        rank: 0,
+        userId: myId,
+        name: '$myName（あなた）',
+        district: myDistrict,
+        steps: mySteps,
+      ),
+    ];
 
-      tempMembers.sort((a, b) => b.steps.compareTo(a.steps));
+    tempMembers.sort((a, b) {
+      final stepCmp = b.steps.compareTo(a.steps);
+      if (stepCmp != 0) return stepCmp;
+      // 同歩数のときは自分を上位に表示
+      if (a.userId == myId && b.userId != myId) return -1;
+      if (b.userId == myId && a.userId != myId) return 1;
+      return a.name.compareTo(b.name);
+    });
 
-      resolvedMembers = [
-        for (var i = 0; i < tempMembers.length; i++)
-          MemberRanking(
-            rank: i + 1,
-            userId: tempMembers[i].userId,
-            name: tempMembers[i].name,
-            district: tempMembers[i].district,
-            steps: tempMembers[i].steps,
-          ),
-      ];
-    }
+    resolvedMembers = [
+      for (var i = 0; i < tempMembers.length; i++)
+        MemberRanking(
+          rank: i + 1,
+          userId: tempMembers[i].userId,
+          name: tempMembers[i].name,
+          district: tempMembers[i].district,
+          steps: tempMembers[i].steps,
+        ),
+    ];
 
     if (!mounted) return;
     setState(() {
@@ -347,11 +401,12 @@ class _RankingScreenState extends State<RankingScreen> {
       return const Center(child: Text('メンバーが登録されていません'));
     }
 
+    final myId = WalkLogService.currentAccountId;
     final myEntry = memberList.firstWhere(
-      (m) => m.userId == 'current_user',
+      (m) => m.userId == myId || m.userId == 'current_user',
       orElse: () => MemberRanking(
-        rank: memberList.length,
-        userId: 'current_user',
+        rank: 1,
+        userId: myId,
         name: WalkLogService.currentUserName,
         district: WalkLogService.currentUserDistrict,
         steps: WalkLogService.currentTodaySteps,
@@ -366,7 +421,8 @@ class _RankingScreenState extends State<RankingScreen> {
             itemCount: memberList.length,
             itemBuilder: (context, index) {
               final member = memberList[index];
-              final isMe = member.userId == 'current_user';
+              final isMe =
+                  member.userId == myId || member.userId == 'current_user';
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),

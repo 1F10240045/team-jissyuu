@@ -310,9 +310,9 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
 
               // 2. 上部のエリア（チームボタン + 23区対抗表彰台 トップ3）
-              // 大きさは今のコンパクトなまま上詰め配置
-              SizedBox(
-                height: 136,
+              // 「今日の歩数」と同じ高さ（flex: 3）に揃えて配置
+              Expanded(
+                flex: 3,
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -477,14 +477,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 10),
 
-              // 3. 本日の歩数・目標達成ゲージ ＋ 応援ナッジ（一番大きく主役のカード）
+              // 3. 本日の歩数・目標達成ゲージ ＋ 応援ナッジ（23区対抗と同じ大きさ flex: 3）
               Expanded(
-                flex: 5,
+                flex: 3,
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16.0,
-                    vertical: 14.0,
+                    vertical: 10.0,
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white,

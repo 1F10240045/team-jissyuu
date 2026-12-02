@@ -9,13 +9,18 @@ class TeamService {
 
   Team _fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
+    final rawMemberIds = data['memberIds'];
+    final memberIds = rawMemberIds is List
+        ? rawMemberIds.map((e) => e.toString()).toSet().toList()
+        : null;
+    final rawCount = (data['memberCount'] as num?)?.toInt() ?? 0;
     return Team(
       teamId: doc.id,
       name: (data['name'] ?? '').toString(),
       district: (data['district'] ?? '').toString(),
       description: (data['description'] ?? '').toString(),
       managerUserId: (data['managerUserId'] ?? '').toString(),
-      memberCount: (data['memberCount'] as num?)?.toInt() ?? 0,
+      memberCount: memberIds != null ? memberIds.length : rawCount,
       totalSteps: (data['totalSteps'] as num?)?.toInt() ?? 0,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -51,6 +56,7 @@ class TeamService {
       'district': district,
       'description': description,
       'managerUserId': managerUserId,
+      'memberIds': [managerUserId],
       'memberCount': 1,
       'totalSteps': initialSteps,
       'createdAt': FieldValue.serverTimestamp(),
@@ -72,12 +78,19 @@ class TeamService {
       }
 
       final data = snapshot.data()!;
-      final currentCount = (data['memberCount'] as num?)?.toInt() ?? 0;
+      final rawIds = data['memberIds'];
+      final memberIds = rawIds is List
+          ? rawIds.map((e) => e.toString()).toSet()
+          : <String>{};
+      final alreadyMember = memberIds.contains(userId);
+      memberIds.add(userId);
+
       final currentSteps = (data['totalSteps'] as num?)?.toInt() ?? 0;
 
       transaction.update(teamRef, {
-        'memberCount': currentCount + 1,
-        'totalSteps': currentSteps + userSteps,
+        'memberIds': memberIds.toList(),
+        'memberCount': memberIds.length,
+        'totalSteps': alreadyMember ? currentSteps : currentSteps + userSteps,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
@@ -105,12 +118,22 @@ class TeamService {
       final snapshot = await transaction.get(teamRef);
       if (snapshot.exists) {
         final data = snapshot.data()!;
-        final currentCount = (data['memberCount'] as num?)?.toInt() ?? 1;
+        final rawIds = data['memberIds'];
+        final memberIds = rawIds is List
+            ? rawIds.map((e) => e.toString()).toSet()
+            : <String>{};
+        final wasMember = memberIds.remove(userId);
+        final currentCount = (data['memberCount'] as num?)?.toInt() ?? 0;
+        final nextCount =
+            rawIds is List ? memberIds.length : (currentCount - 1).clamp(0, 9999);
         final currentSteps = (data['totalSteps'] as num?)?.toInt() ?? 0;
 
         transaction.update(teamRef, {
-          'memberCount': (currentCount - 1).clamp(0, 9999),
-          'totalSteps': (currentSteps - userSteps).clamp(0, 999999999),
+          'memberIds': memberIds.toList(),
+          'memberCount': nextCount,
+          'totalSteps': wasMember
+              ? (currentSteps - userSteps).clamp(0, 999999999)
+              : currentSteps,
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }

@@ -19,19 +19,56 @@ class _FriendScreenState extends State<FriendScreen> {
       WalkLogService.sharedFriendsList;
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reqSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _cheerSub;
   List<Map<String, dynamic>> _incomingRequests = [];
   List<Map<String, dynamic>> _outgoingRequests = [];
+  List<Map<String, dynamic>> _receivedCheers = [];
 
   @override
   void initState() {
     super.initState();
     _startListeningFriendRequests();
+    _startListeningReceivedCheers();
   }
 
   @override
   void dispose() {
     _reqSub?.cancel();
+    _cheerSub?.cancel();
     super.dispose();
+  }
+
+  void _startListeningReceivedCheers() {
+    final myId = WalkLogService.currentAccountId;
+    _cheerSub = FirebaseFirestore.instance
+        .collection('cheers')
+        .where('toId', isEqualTo: myId)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final list = snapshot.docs.map((doc) {
+          final data = doc.data();
+          final ts = data['createdAt'];
+          final createdAt = ts is Timestamp ? ts.toDate() : DateTime(2000);
+          return <String, dynamic>{
+            'docId': doc.id,
+            'fromId': (data['fromId'] ?? '').toString(),
+            'fromName': (data['fromName'] ?? 'フレンド').toString(),
+            'message': (data['message'] ?? '').toString(),
+            'createdAt': createdAt,
+          };
+        }).toList();
+        list.sort(
+          (a, b) => (b['createdAt'] as DateTime)
+              .compareTo(a['createdAt'] as DateTime),
+        );
+        if (!mounted) return;
+        setState(() {
+          _receivedCheers = list;
+        });
+      },
+      onError: (_) {},
+    );
   }
 
   void _startListeningFriendRequests() {
@@ -199,6 +236,8 @@ class _FriendScreenState extends State<FriendScreen> {
       }).toList();
     }
 
+    bool isNumberInput = true;
+
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -345,12 +384,14 @@ class _FriendScreenState extends State<FriendScreen> {
             }
 
             return AlertDialog(
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
               title: const Text(
                 'フレンド申請を送る',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -358,13 +399,17 @@ class _FriendScreenState extends State<FriendScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'お友達の「5桁のフレンドID」または「名前」を入力してください（相手が承認すると双方向でフレンドになります）。',
-                      style: TextStyle(fontSize: 14, color: Colors.black87),
+                      '5桁のフレンドID（数字）または名前で申請できます。',
+                      style: TextStyle(fontSize: 13, color: Colors.black87),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: searchController,
-                      style: const TextStyle(fontSize: 17),
+                      autofocus: true,
+                      keyboardType: isNumberInput
+                          ? TextInputType.number
+                          : TextInputType.text,
+                      style: const TextStyle(fontSize: 18),
                       onChanged: (_) {
                         if (errorMessage != null) {
                           setDialogState(() {
@@ -372,11 +417,27 @@ class _FriendScreenState extends State<FriendScreen> {
                           });
                         }
                       },
-                      decoration: const InputDecoration(
-                        labelText: 'フレンドID（数字5桁）/ 登録名',
-                        hintText: '例: 48291 または 登録名',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.person_search),
+                      decoration: InputDecoration(
+                        labelText: isNumberInput ? 'フレンドID（数字5桁）' : '登録名で検索',
+                        hintText: isNumberInput ? '例: 48291' : '例: ゆうき',
+                        border: const OutlineInputBorder(),
+                        prefixIcon: Icon(
+                          isNumberInput ? Icons.dialpad : Icons.person_search,
+                        ),
+                        suffixIcon: TextButton(
+                          onPressed: () {
+                            setDialogState(() {
+                              isNumberInput = !isNumberInput;
+                            });
+                          },
+                          child: Text(
+                            isNumberInput ? '名前で' : '数字で',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     if (errorMessage != null) ...[
@@ -480,13 +541,28 @@ class _FriendScreenState extends State<FriendScreen> {
       '🍵 無理せず水分補給しながら歩きましょうね！',
     ];
 
-    void sendCheer(String message) {
+    Future<void> sendCheer(String message) async {
+      final friendId = (friend['id'] ?? '').toString();
       setState(() {
         _sharedFriendsList[index]['cheered'] = true;
         _sharedFriendsList[index]['lastMessage'] = message;
       });
       WalkLogService.persistToLocalStorage();
 
+      try {
+        await FirebaseFirestore.instance
+            .collection('cheers')
+            .add({
+              'fromId': WalkLogService.currentAccountId,
+              'fromName': WalkLogService.currentUserName,
+              'toId': friendId,
+              'message': message,
+              'createdAt': FieldValue.serverTimestamp(),
+            })
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {}
+
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -767,6 +843,45 @@ class _FriendScreenState extends State<FriendScreen> {
                           fontSize: 13,
                           color: Colors.black87,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            // 届いている応援メッセージ（リアルタイム受信）
+            if (_receivedCheers.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.shade300, width: 1.5),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '📣 届いた応援メッセージ（最新${_receivedCheers.take(3).length}件）',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.amber.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final c in _receivedCheers.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '・${c['fromName']}さん: 「${c['message']}」',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
                         ),
                       ),
                   ],

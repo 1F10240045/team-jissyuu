@@ -42,7 +42,7 @@ class _TeamMainNavigationState extends State<TeamMainNavigation> {
     super.dispose();
   }
 
-  Future<void> _addTeam(
+  Future<Team> _addTeam(
     String name,
     String district,
     String description,
@@ -121,6 +121,8 @@ class _TeamMainNavigationState extends State<TeamMainNavigation> {
           )
           .timeout(const Duration(seconds: 3));
     } catch (_) {}
+
+    return newTeam;
   }
 
   @override
@@ -145,9 +147,23 @@ class _TeamMainNavigationState extends State<TeamMainNavigation> {
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => CreateTeamScreen(
-              onSubmit: (name, district, description) {
-                _addTeam(name, district, description);
-                Navigator.of(context).pop();
+              onSubmit: (name, district, description) async {
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                final createdTeam = await _addTeam(name, district, description);
+                if (!mounted) return;
+                await navigator.push(
+                  MaterialPageRoute(
+                    builder: (_) => TeamDetailScreen(
+                      team: createdTeam,
+                      currentUserId: WalkLogService.currentAccountId,
+                      onTeamUpdated: () {
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ),
+                );
+                if (mounted) setState(() {});
               },
             ),
           ),

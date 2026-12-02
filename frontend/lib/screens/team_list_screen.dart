@@ -20,7 +20,7 @@ class TeamListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ご近所チーム一覧'),
+        title: const Text('チーム一覧'),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
@@ -29,7 +29,32 @@ class TeamListScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView.builder(
+      body: teams.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.groups_outlined,
+                        size: 64, color: Colors.grey.shade400),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'まだチームがありません',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '右上の「＋」ボタンから新しいチームを作成できます',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView.builder(
         padding: const EdgeInsets.all(16.0),
         itemCount: teams.length,
         itemBuilder: (context, index) {

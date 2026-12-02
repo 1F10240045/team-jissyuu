@@ -5,7 +5,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../constants/dummy_data.dart';
 import '../models/team.dart';
 import '../models/walk_log.dart';
 import 'ranking_service.dart';
@@ -17,73 +16,23 @@ class WalkLogService {
   // アプリ内で共有する本日の最新歩数とプロフィール情報（localStorageに自動保存・自動復元）
   static String currentAccountId = 'walk-1024';
   static int currentTodaySteps = 0;
-  static String currentUserName = dummyUserProfile.displayName;
-  static String currentUserDistrict = dummyUserProfile.district;
+  static String currentUserName = 'ゲスト';
+  static String currentUserDistrict = '渋谷区';
   static String currentUserAgeGroup = '70代';
-  static int currentTargetSteps = dummyUserProfile.targetSteps;
+  static int currentTargetSteps = 8000;
   static double? currentUserHeightCm;
   static double currentGpsDistanceMeters = 0.0;
-  static String currentTeamId = 'team_001'; // 現在参加中のチームID（未参加時は ''）
+  static String currentTeamId = ''; // 現在参加中のチームID（未参加時は ''）
   static bool _initializedFromStorage = false;
 
-  /// フレンド一覧（フレンド画面とランキング画面の「フレンド・メンバー」タブで完全共有＆localStorage保存）
-  static List<Map<String, dynamic>> sharedFriendsList = [
-    {
-      'id': 'hanako-11',
-      'name': 'すずき はなこ',
-      'district': '世田谷区',
-      'steps': 7400,
-      'isOnline': true,
-      'cheered': false,
-      'lastMessage': '',
-    },
-    {
-      'id': 'satoru-12',
-      'name': 'たなか さとる',
-      'district': '練馬区',
-      'steps': 8200,
-      'isOnline': false,
-      'cheered': false,
-      'lastMessage': '',
-    },
-    {
-      'id': 'ichiro-13',
-      'name': 'やまだ いちろう',
-      'district': '大田区',
-      'steps': 4900,
-      'isOnline': true,
-      'cheered': false,
-      'lastMessage': '',
-    },
-  ];
+  /// フレンド一覧（実在する追加済みフレンドのみ保持＆localStorage保存）
+  static List<Map<String, dynamic>> sharedFriendsList = [];
 
-  /// チーム一覧（新規作成や参加状態もlocalStorageに自動保存）
-  static List<Team> sharedTeamsList = List<Team>.from(initialTeams);
+  /// チーム一覧（作成した実チームのみ保持＆localStorage保存）
+  static List<Team> sharedTeamsList = [];
 
   /// 過去の日次歩行履歴（日付が変わった際に前日1日分の合計歩数を自動アーカイブ＆localStorage保存）
-  static List<Map<String, dynamic>> pastHistoryLogs = [
-    {
-      'date': '2026/11/24',
-      'steps': 5420,
-      'distance': 3.36,
-      'calories': 217,
-      'duration': 68,
-    },
-    {
-      'date': '2026/11/23',
-      'steps': 4800,
-      'distance': 2.98,
-      'calories': 192,
-      'duration': 60,
-    },
-    {
-      'date': '2026/11/22',
-      'steps': 6150,
-      'distance': 3.81,
-      'calories': 246,
-      'duration': 77,
-    },
-  ];
+  static List<Map<String, dynamic>> pastHistoryLogs = [];
 
   static String _staticTodayString() {
     final now = DateTime.now();
@@ -131,13 +80,15 @@ class WalkLogService {
       currentUserHeightCm = savedHeight;
     }
 
-    // 過去履歴の復元
+    // 過去履歴の復元（旧ダミー日付を除外）
     final savedHistoryJson = WebMotionHelper.loadLocalData('historyJson');
     if (savedHistoryJson.isNotEmpty) {
       try {
         final decoded = jsonDecode(savedHistoryJson) as List<dynamic>;
+        const legacyDummyDates = {'2026/11/24', '2026/11/23', '2026/11/22'};
         pastHistoryLogs = decoded
             .map((e) => Map<String, dynamic>.from(e as Map))
+            .where((h) => !legacyDummyDates.contains(h['date'].toString()))
             .toList();
       } catch (_) {}
     }
@@ -185,39 +136,54 @@ class WalkLogService {
 
     final savedTeamId = WebMotionHelper.loadLocalData('teamId');
     if (savedTeamId.isNotEmpty) {
-      currentTeamId = savedTeamId == '__none__' ? '' : savedTeamId;
+      currentTeamId =
+          (savedTeamId == '__none__' ||
+              savedTeamId == 'team_001' ||
+              savedTeamId == 'team_002')
+          ? ''
+          : savedTeamId;
     }
 
-    // フレンドリストの復元
+    // フレンドリストの復元（旧ダミーフレンドを除外）
     final savedFriendsJson = WebMotionHelper.loadLocalData('friendsJson');
     if (savedFriendsJson.isNotEmpty) {
       try {
         final decoded = jsonDecode(savedFriendsJson) as List<dynamic>;
+        const legacyDummyFriendIds = {'hanako-11', 'satoru-12', 'ichiro-13'};
         sharedFriendsList = decoded
             .map((e) => Map<String, dynamic>.from(e as Map))
+            .where(
+              (f) => !legacyDummyFriendIds.contains(f['id'].toString()),
+            )
             .toList();
       } catch (_) {}
     }
 
-    // チームリストの復元
+    // チームリストの復元（旧ダミーチームを除外）
     final savedTeamsJson = WebMotionHelper.loadLocalData('teamsJson');
     if (savedTeamsJson.isNotEmpty) {
       try {
         final decoded = jsonDecode(savedTeamsJson) as List<dynamic>;
-        sharedTeamsList = decoded.map((e) {
-          final m = Map<String, dynamic>.from(e as Map);
-          return Team(
-            teamId: (m['teamId'] ?? '').toString(),
-            name: (m['name'] ?? '').toString(),
-            district: (m['district'] ?? '渋谷区').toString(),
-            description: (m['description'] ?? '').toString(),
-            managerUserId: (m['managerUserId'] ?? '').toString(),
-            memberCount: (m['memberCount'] as num?)?.toInt() ?? 1,
-            totalSteps: (m['totalSteps'] as num?)?.toInt() ?? 0,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          );
-        }).toList();
+        const legacyDummyTeamIds = {'team_001', 'team_002'};
+        sharedTeamsList = decoded
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .where(
+              (m) => !legacyDummyTeamIds.contains((m['teamId'] ?? '').toString()),
+            )
+            .map((m) {
+              return Team(
+                teamId: (m['teamId'] ?? '').toString(),
+                name: (m['name'] ?? '').toString(),
+                district: (m['district'] ?? '渋谷区').toString(),
+                description: (m['description'] ?? '').toString(),
+                managerUserId: (m['managerUserId'] ?? '').toString(),
+                memberCount: (m['memberCount'] as num?)?.toInt() ?? 1,
+                totalSteps: (m['totalSteps'] as num?)?.toInt() ?? 0,
+                createdAt: DateTime.now(),
+                updatedAt: DateTime.now(),
+              );
+            })
+            .toList();
       } catch (_) {}
     }
 
@@ -345,81 +311,8 @@ class WalkLogService {
     ];
   }
 
-  /// システムに登録されている実在ユーザーアカウント台帳
-  static final List<Map<String, dynamic>> registeredAccounts = [
-    {
-      'accountId': 'sato-0001',
-      'name': '佐藤 健一',
-      'district': '世田谷区',
-      'ageGroup': '70代',
-      'targetSteps': 6000,
-      'heightCm': 165.0,
-      'steps': 6420,
-    },
-    {
-      'accountId': 'suzuki-02',
-      'name': '鈴木 節子',
-      'district': '練馬区',
-      'ageGroup': '60代',
-      'targetSteps': 8000,
-      'heightCm': 154.0,
-      'steps': 8150,
-    },
-    {
-      'accountId': 'takahashi3',
-      'name': '高橋 義男',
-      'district': '北区',
-      'ageGroup': '80代',
-      'targetSteps': 4000,
-      'heightCm': 160.0,
-      'steps': 4300,
-    },
-    {
-      'accountId': 'tanaka-04',
-      'name': '田中 和子',
-      'district': '新宿区',
-      'ageGroup': '70代',
-      'targetSteps': 6000,
-      'heightCm': 152.0,
-      'steps': 5200,
-    },
-    {
-      'accountId': 'ito-0005',
-      'name': '伊藤 茂',
-      'district': '大田区',
-      'ageGroup': '60代',
-      'targetSteps': 8000,
-      'heightCm': 168.0,
-      'steps': 7890,
-    },
-    {
-      'accountId': 'hanako-11',
-      'name': 'すずき はなこ',
-      'district': '世田谷区',
-      'ageGroup': '70代',
-      'targetSteps': 6000,
-      'heightCm': 153.0,
-      'steps': 7400,
-    },
-    {
-      'accountId': 'satoru-12',
-      'name': 'たなか さとる',
-      'district': '練馬区',
-      'ageGroup': '70代',
-      'targetSteps': 8000,
-      'heightCm': 166.0,
-      'steps': 8200,
-    },
-    {
-      'accountId': 'ichiro-13',
-      'name': 'やまだ いちろう',
-      'district': '大田区',
-      'ageGroup': '80代',
-      'targetSteps': 4000,
-      'heightCm': 162.0,
-      'steps': 4900,
-    },
-  ];
+  /// システムに登録されている実在ユーザーアカウント台帳（実ユーザーのみ保持）
+  static final List<Map<String, dynamic>> registeredAccounts = [];
 
   /// アカウントIDまたは名前で実在する登録済みアカウントを検索（存在しない場合は null）
   static Future<Map<String, dynamic>?> findRegisteredAccount(
@@ -448,7 +341,7 @@ class WalkLogService {
             'ageGroup': (data['ageGroup'] ?? '70代').toString(),
             'targetSteps': (data['targetSteps'] as num?)?.toInt() ?? 8000,
             'heightCm': (data['heightCm'] as num?)?.toDouble(),
-            'steps': (data['todaySteps'] as num?)?.toInt() ?? 5000,
+            'steps': (data['todaySteps'] as num?)?.toInt() ?? 0,
           };
           upsertRegisteredAccount(found);
           return found;
@@ -579,10 +472,8 @@ class WalkLogService {
       'heightCm': currentUserHeightCm,
       'teamId': currentTeamId.isEmpty ? null : currentTeamId,
       'todaySteps': steps,
-      'totalSteps': dummyUserProfile.totalSteps + steps,
-      'totalDistanceKm': double.parse(
-        (dummyUserProfile.totalDistanceKm + distanceKm).toStringAsFixed(2),
-      ),
+      'totalSteps': steps,
+      'totalDistanceKm': double.parse(distanceKm.toStringAsFixed(2)),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 

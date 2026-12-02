@@ -1,36 +1,42 @@
 import 'package:flutter/material.dart';
 
+import '../services/walk_log_service.dart';
+
 class TeamScreen extends StatelessWidget {
   const TeamScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final teams = WalkLogService.sharedTeamsList;
     return Scaffold(
       appBar: AppBar(
         title: const Text('チーム一覧'),
         backgroundColor: Colors.green,
         foregroundColor: Colors.white,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: ListView(
-          children: [
-            _buildTeamCard(
-              teamName: '渋谷ウォーカーズ',
-              description: '渋谷周辺で毎日ウォーキングを楽しむチームです！',
-              members: 'メンバー: 5名',
-              steps: '累計歩数: 230000 歩',
+      body: teams.isEmpty
+          ? const Center(
+              child: Text(
+                'まだチームがありません',
+                style: TextStyle(fontSize: 16, color: Colors.black54),
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: ListView.separated(
+                itemCount: teams.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 16),
+                itemBuilder: (context, index) {
+                  final team = teams[index];
+                  return _buildTeamCard(
+                    teamName: team.name,
+                    description: team.description,
+                    members: 'メンバー: ${team.memberCount}名',
+                    steps: '累計歩数: ${team.totalSteps} 歩',
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 16),
-            _buildTeamCard(
-              teamName: '新宿ランニングクラブ',
-              description: '週末朝に御苑周辺を歩いています。',
-              members: 'メンバー: 12名',
-              steps: '累計歩数: 580000 歩',
-            ),
-          ],
-        ),
-      ),
     );
   }
 

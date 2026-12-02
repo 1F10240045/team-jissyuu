@@ -187,7 +187,7 @@ class _FriendScreenState extends State<FriendScreen> {
                       },
                       decoration: const InputDecoration(
                         labelText: 'フレンドID / 登録名',
-                        hintText: '例: sato-0001 または 佐藤 健一',
+                        hintText: '例: walk-1234 または 登録名',
                         border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.person_search),
                       ),

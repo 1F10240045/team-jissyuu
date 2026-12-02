@@ -1,8 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'screens/home_screen.dart';
 import 'services/walk_log_service.dart';
@@ -21,21 +18,22 @@ void main() async {
     MyApp.fontScaleNotifier.value = savedScale;
   }
 
-  // Firebase の初期化（Web/ローカル開発用のダミー設定）
+  // 本番 Firebase (walk-26) へ接続
   await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: "demo-api-key",
-      appId: "demo-app-id",
-      messagingSenderId: "demo-sender-id",
-      projectId: "demo-no-project",
+      apiKey: "AIzaSyCosDEsWltbkznsqP3MYdou7b1EOrba0Zg",
+      authDomain: "walk-26.firebaseapp.com",
+      projectId: "walk-26",
+      storageBucket: "walk-26.firebasestorage.app",
+      messagingSenderId: "101380333113",
+      appId: "1:101380333113:web:21d625627d35c64b48b7e8",
     ),
   );
 
-  // デバッグ実行時のみローカルエミュレータに接続
-  if (kDebugMode) {
-    await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
-    FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-  }
+  // 起動時に現在ユーザーの歩数・所属区をバックグラウンドで Firestore に同期
+  WalkLogService()
+      .saveWalkLog(steps: WalkLogService.currentTodaySteps)
+      .catchError((_) => WalkLogService.buildDummyEmptyLog());
 
   runApp(const MyApp());
 }

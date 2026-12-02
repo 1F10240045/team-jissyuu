@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../constants/dummy_data.dart';
@@ -14,6 +16,7 @@ class RankingScreen extends StatefulWidget {
 
 class _RankingScreenState extends State<RankingScreen> {
   final RankingService _rankingService = RankingService();
+  StreamSubscription<List<WardRanking>>? _wardSub;
 
   bool _isLoading = true;
   List<WardRanking> _wardRankings = [];
@@ -23,6 +26,22 @@ class _RankingScreenState extends State<RankingScreen> {
   void initState() {
     super.initState();
     _loadRankings();
+    _wardSub = _rankingService.watchTodayWardRankings().listen(
+      (rankings) {
+        if (!mounted || rankings.isEmpty) return;
+        setState(() {
+          _wardRankings = rankings;
+          _isLoading = false;
+        });
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _wardSub?.cancel();
+    super.dispose();
   }
 
   /// Firestoreまたは初期シードデータ＋現在のユーザーの歩数を統合してランキングを算出
@@ -45,7 +64,7 @@ class _RankingScreenState extends State<RankingScreen> {
           .getWardRankings(startDate: today, endDate: today)
           .timeout(const Duration(milliseconds: 1200));
 
-      if (firestoreWards.any((w) => w.totalSteps > 0)) {
+      if (firestoreWards.isNotEmpty) {
         resolvedWards = firestoreWards;
       }
 

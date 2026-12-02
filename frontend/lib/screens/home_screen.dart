@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +27,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final WalkLogService _walkLogService = WalkLogService();
   final RankingService _rankingService = RankingService();
+  StreamSubscription<List<WardRanking>>? _wardSub;
 
   int _todaySteps = WalkLogService.currentTodaySteps;
   int _targetSteps = WalkLogService.currentTargetSteps;
@@ -52,6 +55,22 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _topWards = _buildFallbackTopWards();
     _refreshHomeData();
+    _wardSub = _rankingService.watchTodayWardRankings().listen(
+      (rankings) {
+        if (!mounted || rankings.isEmpty) return;
+        setState(() {
+          _topWards = rankings.take(3).toList();
+          _isLoadingRanking = false;
+        });
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _wardSub?.cancel();
+    super.dispose();
   }
 
   List<WardRanking> _buildFallbackTopWards() {
@@ -123,10 +142,9 @@ class _HomeScreenState extends State<HomeScreen> {
           .getWardRankings(startDate: now, endDate: now)
           .timeout(const Duration(seconds: 2));
 
-      final hasRealSteps = rankings.any((r) => r.totalSteps > 0);
       if (mounted) {
         setState(() {
-          _topWards = hasRealSteps
+          _topWards = rankings.isNotEmpty
               ? rankings.take(3).toList()
               : _buildFallbackTopWards();
           _isLoadingRanking = false;

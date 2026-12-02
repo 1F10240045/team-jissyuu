@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/team.dart';
@@ -17,6 +19,28 @@ class TeamMainNavigation extends StatefulWidget {
 
 class _TeamMainNavigationState extends State<TeamMainNavigation> {
   final TeamService _teamService = TeamService();
+  StreamSubscription<List<Team>>? _teamsSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _teamsSub = _teamService.watchTeams().listen(
+      (teams) {
+        if (!mounted) return;
+        setState(() {
+          WalkLogService.sharedTeamsList = teams;
+        });
+        WalkLogService.persistToLocalStorage();
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _teamsSub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _addTeam(
     String name,
@@ -77,13 +101,25 @@ class _TeamMainNavigationState extends State<TeamMainNavigation> {
     }
 
     try {
+      if (prevTeamId.isNotEmpty) {
+        await _teamService
+            .leaveTeam(
+              teamId: prevTeamId,
+              userId: WalkLogService.currentAccountId,
+              userSteps: mySteps,
+            )
+            .timeout(const Duration(seconds: 2));
+      }
       await _teamService
           .createTeam(
+            teamId: newTeamId,
             name: name,
             district: district,
             description: description,
+            managerUserId: WalkLogService.currentAccountId,
+            initialSteps: mySteps,
           )
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
 

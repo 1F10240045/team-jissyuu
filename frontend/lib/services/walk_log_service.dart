@@ -14,7 +14,7 @@ class WalkLogService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // アプリ内で共有する本日の最新歩数とプロフィール情報（localStorageに自動保存・自動復元）
-  static String currentAccountId = 'walk-1024';
+  static String currentAccountId = '10000';
   static int currentTodaySteps = 0;
   static String currentUserName = 'ゲスト';
   static String currentUserDistrict = '渋谷区';
@@ -48,9 +48,9 @@ class WalkLogService {
     _initializedFromStorage = true;
 
     String savedId = WebMotionHelper.loadLocalData('accountId');
-    if (savedId.isEmpty) {
-      final randCode = 1000 + Random().nextInt(9000);
-      savedId = 'walk-$randCode';
+    if (savedId.isEmpty || !RegExp(r'^\d{5}$').hasMatch(savedId)) {
+      final randCode = 10000 + Random().nextInt(90000);
+      savedId = '$randCode';
       WebMotionHelper.saveLocalData('accountId', savedId);
     }
     currentAccountId = savedId;

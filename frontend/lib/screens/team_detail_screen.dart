@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/team.dart';
+import '../services/team_service.dart';
 import '../services/walk_log_service.dart';
 import '../theme/app_theme.dart';
 
@@ -21,6 +22,7 @@ class TeamDetailScreen extends StatefulWidget {
 }
 
 class _TeamDetailScreenState extends State<TeamDetailScreen> {
+  final TeamService _teamService = TeamService();
   late Team _currentTeam;
 
   @override
@@ -54,6 +56,14 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       _updateSharedList(updated);
       WalkLogService.persistToLocalStorage();
       widget.onTeamUpdated?.call();
+
+      _teamService
+          .leaveTeam(
+            teamId: _currentTeam.teamId,
+            userId: widget.currentUserId,
+            userSteps: mySteps,
+          )
+          .catchError((_) {});
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -103,6 +113,23 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       _updateSharedList(updated);
       WalkLogService.persistToLocalStorage();
       widget.onTeamUpdated?.call();
+
+      if (prevTeamId.isNotEmpty && prevTeamId != _currentTeam.teamId) {
+        _teamService
+            .leaveTeam(
+              teamId: prevTeamId,
+              userId: widget.currentUserId,
+              userSteps: mySteps,
+            )
+            .catchError((_) {});
+      }
+      _teamService
+          .joinTeam(
+            teamId: _currentTeam.teamId,
+            userId: widget.currentUserId,
+            userSteps: mySteps,
+          )
+          .catchError((_) {});
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

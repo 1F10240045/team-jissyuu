@@ -165,6 +165,27 @@ class _FriendScreenState extends State<FriendScreen> {
     );
   }
 
+  Future<void> _dismissCheer(String docId) async {
+    setState(() {
+      _receivedCheers.removeWhere((c) => c['docId'] == docId);
+    });
+    try {
+      await FirebaseFirestore.instance.collection('cheers').doc(docId).delete();
+    } catch (_) {}
+  }
+
+  Future<void> _dismissAllCheers() async {
+    final ids = _receivedCheers.map((c) => c['docId'].toString()).toList();
+    setState(() {
+      _receivedCheers.clear();
+    });
+    for (final id in ids) {
+      try {
+        await FirebaseFirestore.instance.collection('cheers').doc(id).delete();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _respondToRequest(
     String docId,
     String newStatus,
@@ -236,8 +257,6 @@ class _FriendScreenState extends State<FriendScreen> {
       }).toList();
     }
 
-    bool isNumberInput = true;
-
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -247,9 +266,9 @@ class _FriendScreenState extends State<FriendScreen> {
 
             Future<void> tryAddByQuery(String rawQuery) async {
               final query = rawQuery.trim();
-              if (query.isEmpty) {
+              if (!RegExp(r'^\d{5}$').hasMatch(query)) {
                 setDialogState(() {
-                  errorMessage = 'フレンドIDまたは登録名を入力してください';
+                  errorMessage = '⚠️ 5桁の数字のフレンドIDを入力してください';
                 });
                 return;
               }
@@ -265,7 +284,7 @@ class _FriendScreenState extends State<FriendScreen> {
                 setDialogState(() {
                   isSearching = false;
                   errorMessage =
-                      '❌ 「$query」に一致する登録済みアカウントは存在しません。\n正しいフレンドIDまたは登録名を入力してください。';
+                      '❌ ID「$query」のユーザーは見つかりませんでした。\n正しい5桁のフレンドIDを入力してください。';
                 });
                 return;
               }
@@ -399,16 +418,15 @@ class _FriendScreenState extends State<FriendScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '5桁のフレンドID（数字）または名前で申請できます。',
+                      'お友達の5桁の数字IDを入力して申請できます。',
                       style: TextStyle(fontSize: 13, color: Colors.black87),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: searchController,
                       autofocus: true,
-                      keyboardType: isNumberInput
-                          ? TextInputType.number
-                          : TextInputType.text,
+                      keyboardType: TextInputType.number,
+                      maxLength: 5,
                       style: const TextStyle(fontSize: 18),
                       onChanged: (_) {
                         if (errorMessage != null) {
@@ -417,27 +435,12 @@ class _FriendScreenState extends State<FriendScreen> {
                           });
                         }
                       },
-                      decoration: InputDecoration(
-                        labelText: isNumberInput ? 'フレンドID（数字5桁）' : '登録名で検索',
-                        hintText: isNumberInput ? '例: 48291' : '例: ゆうき',
-                        border: const OutlineInputBorder(),
-                        prefixIcon: Icon(
-                          isNumberInput ? Icons.dialpad : Icons.person_search,
-                        ),
-                        suffixIcon: TextButton(
-                          onPressed: () {
-                            setDialogState(() {
-                              isNumberInput = !isNumberInput;
-                            });
-                          },
-                          child: Text(
-                            isNumberInput ? '名前で' : '数字で',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
+                      decoration: const InputDecoration(
+                        labelText: 'フレンドID（数字5桁）',
+                        hintText: '例: 48291',
+                        counterText: '',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.dialpad),
                       ),
                     ),
                     if (errorMessage != null) ...[
@@ -712,7 +715,7 @@ class _FriendScreenState extends State<FriendScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'あなたのフレンドID: ${WalkLogService.currentAccountId}\nお友達のIDまたは登録名で検索して追加できます',
+                      'あなたのフレンドID: ${WalkLogService.currentAccountId}\nお友達の5桁の数字IDを入力して申請できます',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -849,12 +852,12 @@ class _FriendScreenState extends State<FriendScreen> {
                 ),
               ),
             ],
-            // 届いている応援メッセージ（リアルタイム受信）
+            // 届いている応援メッセージ（リアルタイム受信・個別削除＆一括削除可能）
             if (_receivedCheers.isNotEmpty) ...[
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                 decoration: BoxDecoration(
                   color: Colors.amber.shade50,
                   borderRadius: BorderRadius.circular(12),
@@ -863,25 +866,66 @@ class _FriendScreenState extends State<FriendScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '📣 届いた応援メッセージ（最新${_receivedCheers.take(3).length}件）',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.amber.shade900,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '📣 届いた応援メッセージ（${_receivedCheers.length}件）',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.amber.shade900,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _dismissAllCheers,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'すべて消す',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     for (final c in _receivedCheers.take(3))
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          '・${c['fromName']}さん: 「${c['message']}」',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                          ),
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '・${c['fromName']}さん: 「${c['message']}」',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.close,
+                                size: 18,
+                                color: Colors.grey,
+                              ),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              tooltip: '消す',
+                              onPressed: () =>
+                                  _dismissCheer(c['docId'].toString()),
+                            ),
+                          ],
                         ),
                       ),
                   ],

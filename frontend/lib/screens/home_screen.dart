@@ -142,9 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
           .getWardRankings(startDate: now, endDate: now)
           .timeout(const Duration(seconds: 2));
 
+      final hasAnySteps = rankings.any((r) => r.totalSteps > 0);
       if (mounted) {
         setState(() {
-          _topWards = rankings.isNotEmpty
+          _topWards = hasAnySteps
               ? rankings.take(3).toList()
               : _buildFallbackTopWards();
           _isLoadingRanking = false;
@@ -308,348 +309,396 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 8),
 
-              // 2. 中央のエリア（チームボタン + 23区対抗表彰台 トップ3）
-              // スマホ画面でも大きくなりすぎないよう maxHeight を制限しつつ、狭い画面では自動縮小
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 155),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+              // 2. 上部のエリア（チームボタン + 23区対抗表彰台 トップ3）
+              // 大きさは今のコンパクトなまま上詰め配置
+              SizedBox(
+                height: 136,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black12,
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
+                    ],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // チームボタン
+                      InkWell(
+                        onTap: () =>
+                            _navigateAndRefresh(const TeamMainNavigation()),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
-                        ],
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // チームボタン
-                          InkWell(
-                            onTap: () =>
-                                _navigateAndRefresh(const TeamMainNavigation()),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade50,
-                                borderRadius: BorderRadius.circular(12),
-                                border:
-                                    Border.all(color: Colors.green, width: 1.5),
-                              ),
-                              child: const Column(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.groups,
-                                      size: 26, color: Colors.green),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'チーム',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.green,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            border: Border.all(color: Colors.green, width: 1.5),
                           ),
-
-                          const SizedBox(width: 8),
-
-                          // 表彰台（上位3区・スマホ向けにコンパクト＆文字溢れ防止）
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () =>
-                                  _navigateAndRefresh(const RankingScreen()),
-                              child: MediaQuery.withClampedTextScaling(
-                                maxScaleFactor: 1.15,
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final availH =
-                                        (constraints.maxHeight - 24).clamp(
-                                      44.0,
-                                      96.0,
-                                    );
-                                    return Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            const Icon(
-                                              Icons.emoji_events,
-                                              color: Colors.amber,
-                                              size: 16,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            const Flexible(
-                                              child: Text(
-                                                '23区対抗 トップ3',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.black87,
-                                                ),
-                                              ),
-                                            ),
-                                            if (_isLoadingRanking) ...[
-                                              const SizedBox(width: 6),
-                                              const SizedBox(
-                                                width: 10,
-                                                height: 10,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                        Expanded(
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceEvenly,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.end,
-                                            children: [
-                                              if (_topWards.length > 1)
-                                                Expanded(
-                                                  child: _buildPodiumBlock(
-                                                    _topWards[1].district,
-                                                    _topWards[1].rank,
-                                                    _topWards[1]
-                                                        .totalDistanceKm,
-                                                    (availH * 0.34)
-                                                        .clamp(20.0, 32.0),
-                                                  ),
-                                                ),
-                                              const SizedBox(width: 4),
-                                              if (_topWards.isNotEmpty)
-                                                Expanded(
-                                                  child: _buildPodiumBlock(
-                                                    _topWards[0].district,
-                                                    _topWards[0].rank,
-                                                    _topWards[0]
-                                                        .totalDistanceKm,
-                                                    (availH * 0.46)
-                                                        .clamp(26.0, 44.0),
-                                                  ),
-                                                ),
-                                              const SizedBox(width: 4),
-                                              if (_topWards.length > 2)
-                                                Expanded(
-                                                  child: _buildPodiumBlock(
-                                                    _topWards[2].district,
-                                                    _topWards[2].rank,
-                                                    _topWards[2]
-                                                        .totalDistanceKm,
-                                                    (availH * 0.25)
-                                                        .clamp(16.0, 24.0),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              // 3. 本日の歩数・目標達成ゲージ ＋ 1行スリム応援ナッジ（合体カード）
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14.0,
-                  vertical: 10.0,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.5),
-                    width: 1.5,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 3,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GestureDetector(
-                      onTap: () => _navigateAndRefresh(const ExerciseScreen()),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Flexible(
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.directions_walk,
-                                      color: AppTheme.primaryColor,
-                                      size: 22,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        '今日の歩数: $_todaySteps 歩',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black87,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              Icon(Icons.groups, size: 26, color: Colors.green),
+                              SizedBox(height: 2),
                               Text(
-                                '$distanceKm km ($progressPercent%)',
-                                style: const TextStyle(
-                                  fontSize: 14,
+                                'チーム',
+                                style: TextStyle(
+                                  fontSize: 13,
                                   fontWeight: FontWeight.bold,
-                                  color: AppTheme.primaryColor,
+                                  color: Colors.green,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 10,
-                              backgroundColor: Colors.grey.shade200,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                AppTheme.primaryColor,
+                        ),
+                      ),
+
+                      const SizedBox(width: 8),
+
+                      // 表彰台（上位3区・スマホ向けにコンパクト＆文字溢れ防止）
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () =>
+                              _navigateAndRefresh(const RankingScreen()),
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.15,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final availH =
+                                    (constraints.maxHeight - 24).clamp(
+                                  44.0,
+                                  96.0,
+                                );
+                                return Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.emoji_events,
+                                          color: Colors.amber,
+                                          size: 16,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Flexible(
+                                          child: Text(
+                                            '23区対抗 トップ3',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_isLoadingRanking) ...[
+                                          const SizedBox(width: 6),
+                                          const SizedBox(
+                                            width: 10,
+                                            height: 10,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    Expanded(
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceEvenly,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          if (_topWards.length > 1)
+                                            Expanded(
+                                              child: _buildPodiumBlock(
+                                                _topWards[1].district,
+                                                _topWards[1].rank,
+                                                _topWards[1].totalDistanceKm,
+                                                (availH * 0.34)
+                                                    .clamp(20.0, 32.0),
+                                              ),
+                                            ),
+                                          const SizedBox(width: 4),
+                                          if (_topWards.isNotEmpty)
+                                            Expanded(
+                                              child: _buildPodiumBlock(
+                                                _topWards[0].district,
+                                                _topWards[0].rank,
+                                                _topWards[0].totalDistanceKm,
+                                                (availH * 0.46)
+                                                    .clamp(26.0, 44.0),
+                                              ),
+                                            ),
+                                          const SizedBox(width: 4),
+                                          if (_topWards.length > 2)
+                                            Expanded(
+                                              child: _buildPodiumBlock(
+                                                _topWards[2].district,
+                                                _topWards[2].rank,
+                                                _topWards[2].totalDistanceKm,
+                                                (availH * 0.25)
+                                                    .clamp(16.0, 24.0),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // 3. 本日の歩数・目標達成ゲージ ＋ 応援ナッジ（一番大きく主役のカード）
+              Expanded(
+                flex: 5,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0,
+                    vertical: 14.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.6),
+                      width: 2.0,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black12,
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () =>
+                              _navigateAndRefresh(const ExerciseScreen()),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.directions_walk,
+                                        color: AppTheme.primaryColor,
+                                        size: 24,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        '今日の歩数',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    '$distanceKm km ($progressPercent%)',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.primaryColor,
+                                    ),
+                                  ),
+                                ],
                               ),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        '$_todaySteps',
+                                        style: const TextStyle(
+                                          fontSize: 42,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.primaryColor,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        '歩',
+                                        style: TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 14,
+                                  backgroundColor: Colors.grey.shade200,
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                    AppTheme.primaryColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // 1行スリム応援ナッジ（タップでメッセージ切替）
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _nudgeIndex = (_nudgeIndex + 1) % 3;
+                          });
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _getSlimNudgeText(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.autorenew,
+                                size: 15,
+                                color: Colors.orange.shade800,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // 4. 2x2 メニューボタン（画面いっぱいに大きく押しやすく配置）
+              Expanded(
+                flex: 4,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _buildMenuButton(
+                              context,
+                              label: '運動',
+                              icon: Icons.directions_run,
+                              onTap: () =>
+                                  _navigateAndRefresh(const ExerciseScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildMenuButton(
+                              context,
+                              label: '記録',
+                              icon: Icons.edit_note,
+                              onTap: () =>
+                                  _navigateAndRefresh(const RecordScreen()),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    // 1行スリム応援ナッジ（タップでメッセージ切替）
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _nudgeIndex = (_nudgeIndex + 1) % 3;
-                        });
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _getSlimNudgeText(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _buildMenuButton(
+                              context,
+                              label: 'ランキング',
+                              icon: Icons.emoji_events,
+                              onTap: () =>
+                                  _navigateAndRefresh(const RankingScreen()),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.autorenew,
-                              size: 14,
-                              color: Colors.orange.shade800,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildMenuButton(
+                              context,
+                              label: 'フレンド',
+                              icon: Icons.people,
+                              onTap: () =>
+                                  _navigateAndRefresh(const FriendScreen()),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-
-              const SizedBox(height: 8),
-
-              // 4. 2x2 メニューボタン（スクロールなしで1画面に4つすべて収まる）
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 2.35,
-                children: [
-                  _buildMenuButton(
-                    context,
-                    label: '運動',
-                    icon: Icons.directions_run,
-                    onTap: () => _navigateAndRefresh(const ExerciseScreen()),
-                  ),
-                  _buildMenuButton(
-                    context,
-                    label: '記録',
-                    icon: Icons.edit_note,
-                    onTap: () => _navigateAndRefresh(const RecordScreen()),
-                  ),
-                  _buildMenuButton(
-                    context,
-                    label: 'ランキング',
-                    icon: Icons.emoji_events,
-                    onTap: () => _navigateAndRefresh(const RankingScreen()),
-                  ),
-                  _buildMenuButton(
-                    context,
-                    label: 'フレンド',
-                    icon: Icons.people,
-                    onTap: () => _navigateAndRefresh(const FriendScreen()),
-                  ),
-                ],
               ),
             ],
           ),
@@ -733,11 +782,11 @@ class _HomeScreenState extends State<HomeScreen> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
             ),
           ),
-          const SizedBox(width: 6),
-          Icon(icon, size: 26, color: AppTheme.primaryColor),
+          const SizedBox(width: 8),
+          Icon(icon, size: 30, color: AppTheme.primaryColor),
         ],
       ),
     );

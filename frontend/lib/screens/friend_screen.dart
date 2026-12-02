@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -15,6 +17,152 @@ class _FriendScreenState extends State<FriendScreen> {
   // WalkLogService.sharedFriendsList を参照し、ランキング画面および localStorage と完全連動
   List<Map<String, dynamic>> get _sharedFriendsList =>
       WalkLogService.sharedFriendsList;
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reqSub;
+  List<Map<String, dynamic>> _incomingRequests = [];
+  List<Map<String, dynamic>> _outgoingRequests = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _startListeningFriendRequests();
+  }
+
+  @override
+  void dispose() {
+    _reqSub?.cancel();
+    super.dispose();
+  }
+
+  void _startListeningFriendRequests() {
+    final myId = WalkLogService.currentAccountId;
+    _reqSub = FirebaseFirestore.instance
+        .collection('friendRequests')
+        .where('participants', arrayContains: myId)
+        .snapshots()
+        .listen(
+      (snapshot) async {
+        final incoming = <Map<String, dynamic>>[];
+        final outgoing = <Map<String, dynamic>>[];
+        final acceptedInfos = <Map<String, dynamic>>[];
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final status = (data['status'] ?? '').toString();
+          final fromId = (data['fromId'] ?? '').toString();
+          final toId = (data['toId'] ?? '').toString();
+
+          if (status == 'pending') {
+            if (toId == myId) {
+              incoming.add({'docId': doc.id, ...data});
+            } else if (fromId == myId) {
+              outgoing.add({'docId': doc.id, ...data});
+            }
+          } else if (status == 'accepted') {
+            final isFromMe = fromId == myId;
+            final partnerId = isFromMe ? toId : fromId;
+            final fallbackName =
+                (isFromMe ? data['toName'] : data['fromName'] ?? partnerId)
+                    .toString();
+            final fallbackDistrict =
+                (isFromMe
+                        ? data['toDistrict']
+                        : data['fromDistrict'] ?? '渋谷区')
+                    .toString();
+            acceptedInfos.add({
+              'id': partnerId,
+              'name': fallbackName,
+              'district': fallbackDistrict,
+            });
+          }
+        }
+
+        // 成立済みフレンドの最新歩数・名前・区を users コレクションから取得
+        final updatedFriends = <Map<String, dynamic>>[];
+        for (final info in acceptedInfos) {
+          final partnerId = info['id'].toString();
+          final existing = _sharedFriendsList.firstWhere(
+            (f) => f['id'].toString() == partnerId,
+            orElse: () => <String, dynamic>{},
+          );
+          String name = info['name'].toString();
+          String district = info['district'].toString();
+          int steps = (existing['steps'] as num?)?.toInt() ?? 0;
+
+          try {
+            final userDoc = await FirebaseFirestore.instance
+                .collection('users')
+                .doc(partnerId)
+                .get()
+                .timeout(const Duration(seconds: 2));
+            if (userDoc.exists && userDoc.data() != null) {
+              final u = userDoc.data()!;
+              final uName = (u['name'] ?? u['displayName'] ?? '').toString();
+              if (uName.isNotEmpty) name = uName;
+              final uDistrict = (u['district'] ?? '').toString();
+              if (uDistrict.isNotEmpty) district = uDistrict;
+              steps = (u['todaySteps'] as num?)?.toInt() ?? steps;
+            }
+          } catch (_) {}
+
+          updatedFriends.add({
+            'id': partnerId,
+            'name': name,
+            'district': district,
+            'steps': steps,
+            'isOnline': true,
+            'cheered': existing['cheered'] == true,
+            'lastMessage': (existing['lastMessage'] ?? '').toString(),
+          });
+        }
+
+        if (!mounted) return;
+        setState(() {
+          _incomingRequests = incoming;
+          _outgoingRequests = outgoing;
+          WalkLogService.sharedFriendsList = updatedFriends;
+        });
+        WalkLogService.persistToLocalStorage();
+      },
+      onError: (_) {},
+    );
+  }
+
+  Future<void> _respondToRequest(
+    String docId,
+    String newStatus,
+    String fromName,
+  ) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('friendRequests')
+          .doc(docId)
+          .update({
+            'status': newStatus,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newStatus == 'accepted'
+                ? '🤝 $fromNameさんのフレンド申請を承認しました！'
+                : '申請をお断りしました',
+          ),
+          backgroundColor:
+              newStatus == 'accepted' ? Colors.teal.shade700 : Colors.blueGrey,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('通信エラーが発生しました。もう一度お試しください。'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   // フレンド追加ダイアログ（実在する登録アカウントのみ追加可能・未登録はエラーで弾く）
   void _showAddFriendDialog() {
@@ -114,47 +262,86 @@ class _FriendScreenState extends State<FriendScreen> {
                 return;
               }
 
-              final newFriend = <String, dynamic>{
-                'id': foundId,
-                'name': foundName,
-                'district': (found['district'] ?? '渋谷区').toString(),
-                'steps': (found['steps'] as num?)?.toInt() ?? 5200,
-                'isOnline': true,
-                'cheered': false,
-                'lastMessage': '',
-              };
+              final myId = WalkLogService.currentAccountId;
+              final myName = WalkLogService.currentUserName;
+              final myDistrict = WalkLogService.currentUserDistrict;
+
+              // すでに自分が申請中かチェック
+              final alreadyOutgoing = _outgoingRequests.any(
+                (r) => r['toId'].toString().toLowerCase() == foundId.toLowerCase(),
+              );
+              if (alreadyOutgoing) {
+                setDialogState(() {
+                  isSearching = false;
+                  errorMessage = '⚠️ 「$foundName（ID: $foundId）」さんへはすでに申請済みです。承認をお待ちください。';
+                });
+                return;
+              }
+
+              // 相手から既に申請が届いていれば即承認する
+              final incomingFromTarget = _incomingRequests
+                  .where(
+                    (r) =>
+                        r['fromId'].toString().toLowerCase() ==
+                        foundId.toLowerCase(),
+                  )
+                  .toList();
+
+              final ids = [myId, foundId]..sort();
+              final docId = '${ids[0]}_${ids[1]}';
+
+              try {
+                if (incomingFromTarget.isNotEmpty) {
+                  await FirebaseFirestore.instance
+                      .collection('friendRequests')
+                      .doc(incomingFromTarget.first['docId'].toString())
+                      .update({
+                        'status': 'accepted',
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      })
+                      .timeout(const Duration(seconds: 3));
+                } else {
+                  await FirebaseFirestore.instance
+                      .collection('friendRequests')
+                      .doc(docId)
+                      .set({
+                        'fromId': myId,
+                        'fromName': myName,
+                        'fromDistrict': myDistrict,
+                        'toId': foundId,
+                        'toName': foundName,
+                        'toDistrict': (found['district'] ?? '渋谷区').toString(),
+                        'participants': [myId, foundId],
+                        'status': 'pending',
+                        'createdAt': FieldValue.serverTimestamp(),
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      })
+                      .timeout(const Duration(seconds: 3));
+                }
+              } catch (_) {
+                if (!mounted) return;
+                setDialogState(() {
+                  isSearching = false;
+                  errorMessage = '⚠️ 通信に失敗しました。インターネット接続を確認してください。';
+                });
+                return;
+              }
 
               if (!mounted) return;
               Navigator.pop(dialogContext);
 
-              setState(() {
-                _sharedFriendsList.insert(0, newFriend);
-              });
-              WalkLogService.persistToLocalStorage();
-
-              try {
-                await FirebaseFirestore.instance
-                    .collection('friends')
-                    .doc(foundId)
-                    .set({
-                      ...newFriend,
-                      'ownerId': WalkLogService.currentAccountId,
-                      'createdAt': FieldValue.serverTimestamp(),
-                    })
-                    .timeout(const Duration(seconds: 2));
-              } catch (_) {}
-
-              if (mounted) {
-                ScaffoldMessenger.of(this.context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '✅ 実在アカウント「$foundName（ID: $foundId）」さんをフレンドに追加しました！',
-                      style: const TextStyle(fontSize: 15),
-                    ),
-                    backgroundColor: Colors.teal.shade800,
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    incomingFromTarget.isNotEmpty
+                        ? '🤝 「$foundName」さんからの申請を承認し、フレンドになりました！'
+                        : '📩 「$foundName（ID: $foundId）」さんにフレンド申請を送りました！相手が承認すると一覧に追加されます。',
+                    style: const TextStyle(fontSize: 15),
                   ),
-                );
-              }
+                  backgroundColor: Colors.teal.shade800,
+                  duration: const Duration(seconds: 3),
+                ),
+              );
             }
 
             return AlertDialog(
@@ -162,7 +349,7 @@ class _FriendScreenState extends State<FriendScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               title: const Text(
-                'フレンドを検索して追加',
+                'フレンド申請を送る',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
               content: SingleChildScrollView(
@@ -171,7 +358,7 @@ class _FriendScreenState extends State<FriendScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '登録済みユーザーの「フレンドID」または「名前」を入力してください（未登録のアカウントは追加できません）。',
+                      'お友達の「5桁のフレンドID」または「名前」を入力してください（相手が承認すると双方向でフレンドになります）。',
                       style: TextStyle(fontSize: 14, color: Colors.black87),
                     ),
                     const SizedBox(height: 12),
@@ -186,8 +373,8 @@ class _FriendScreenState extends State<FriendScreen> {
                         }
                       },
                       decoration: const InputDecoration(
-                        labelText: 'フレンドID / 登録名',
-                        hintText: '例: walk-1234 または 登録名',
+                        labelText: 'フレンドID（数字5桁）/ 登録名',
+                        hintText: '例: 48291 または 登録名',
                         border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.person_search),
                       ),
@@ -268,7 +455,7 @@ class _FriendScreenState extends State<FriendScreen> {
                           ),
                         )
                       : const Icon(Icons.person_add),
-                  label: const Text('検索して追加', style: TextStyle(fontSize: 16)),
+                  label: const Text('申請を送る', style: TextStyle(fontSize: 16)),
                   onPressed: isSearching
                       ? null
                       : () => tryAddByQuery(searchController.text),
@@ -486,6 +673,106 @@ class _FriendScreenState extends State<FriendScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            // 届いているフレンド申請（承認 / お断り）
+            if (_incomingRequests.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.orange.shade300, width: 1.5),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '📩 届いているフレンド申請（${_incomingRequests.length}件）',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.orange.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final req in _incomingRequests)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${req['fromName']}（${req['fromDistrict']} / ID: ${req['fromId']}）',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => _respondToRequest(
+                                req['docId'].toString(),
+                                'rejected',
+                                req['fromName'].toString(),
+                              ),
+                              child: const Text(
+                                'お断り',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.teal.shade700,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                              ),
+                              onPressed: () => _respondToRequest(
+                                req['docId'].toString(),
+                                'accepted',
+                                req['fromName'].toString(),
+                              ),
+                              child: const Text('承認'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            // 承認待ち（自分が送信した申請）
+            if (_outgoingRequests.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.blueGrey.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.blueGrey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final req in _outgoingRequests)
+                      Text(
+                        '⏳ ${req['toName']}（ID: ${req['toId']}）さんの承認待ちです',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.black87,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
             Expanded(
               child: _sharedFriendsList.isEmpty
                   ? _buildEmptyState()

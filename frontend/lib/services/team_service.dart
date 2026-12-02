@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../constants/dummy_data.dart';
 import '../models/team.dart';
 
 class TeamService {
@@ -8,44 +7,52 @@ class TeamService {
   CollectionReference<Map<String, dynamic>> get _teamsRef =>
       _db.collection('teams');
 
+  Team _fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? {};
+    return Team(
+      teamId: doc.id,
+      name: (data['name'] ?? '').toString(),
+      district: (data['district'] ?? '').toString(),
+      description: (data['description'] ?? '').toString(),
+      managerUserId: (data['managerUserId'] ?? '').toString(),
+      memberCount: (data['memberCount'] as num?)?.toInt() ?? 0,
+      totalSteps: (data['totalSteps'] as num?)?.toInt() ?? 0,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+
   Future<List<Team>> fetchTeams() async {
     final snapshot = await _teamsRef.orderBy('createdAt', descending: true).get();
+    return snapshot.docs.map(_fromDoc).toList();
+  }
 
-    if (snapshot.docs.isEmpty) {
-      return List<Team>.from(initialTeams);
-    }
-
-    return snapshot.docs.map((doc) {
-      final data = doc.data();
-      return Team(
-        teamId: doc.id,
-        name: data['name'] ?? '',
-        district: data['district'] ?? '',
-        description: data['description'] ?? '',
-        managerUserId: data['managerUserId'] ?? dummyUserId,
-        memberCount: data['memberCount'] ?? 0,
-        totalSteps: data['totalSteps'] ?? 0,
-        createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-        updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      );
-    }).toList();
+  /// 全ユーザーのチーム一覧をリアルタイム監視するストリーム
+  Stream<List<Team>> watchTeams() {
+    return _teamsRef
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map(_fromDoc).toList());
   }
 
   Future<void> createTeam({
+    String? teamId,
     required String name,
     required String district,
     required String description,
+    required String managerUserId,
+    int initialSteps = 0,
   }) async {
-    final teamId = 'team_${DateTime.now().millisecondsSinceEpoch}';
+    final id = teamId ?? 'team_${DateTime.now().millisecondsSinceEpoch}';
 
-    await _teamsRef.doc(teamId).set({
-      'teamId': teamId,
+    await _teamsRef.doc(id).set({
+      'teamId': id,
       'name': name,
       'district': district,
       'description': description,
-      'managerUserId': dummyUserId,
+      'managerUserId': managerUserId,
       'memberCount': 1,
-      'totalSteps': 0,
+      'totalSteps': initialSteps,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -54,39 +61,70 @@ class TeamService {
   Future<void> joinTeam({
     required String teamId,
     required String userId,
+    int userSteps = 0,
   }) async {
     final teamRef = _teamsRef.doc(teamId);
 
     await _db.runTransaction((transaction) async {
       final snapshot = await transaction.get(teamRef);
       if (!snapshot.exists) {
-        throw Exception('チームが存在しません');
+        return;
       }
 
       final data = snapshot.data()!;
-      final currentCount = (data['memberCount'] ?? 0) as int;
+      final currentCount = (data['memberCount'] as num?)?.toInt() ?? 0;
+      final currentSteps = (data['totalSteps'] as num?)?.toInt() ?? 0;
 
       transaction.update(teamRef, {
         'memberCount': currentCount + 1,
+        'totalSteps': currentSteps + userSteps,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
       final userRef = _db.collection('users').doc(userId);
-      final userSnapshot = await transaction.get(userRef);
-
-      if (userSnapshot.exists) {
-        transaction.update(userRef, {
-          'teamId': teamId,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      } else {
-        transaction.set(userRef, {
+      transaction.set(
+        userRef,
+        {
           'userId': userId,
           'teamId': teamId,
-          'displayName': 'テストユーザー',
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    });
+  }
+
+  Future<void> leaveTeam({
+    required String teamId,
+    required String userId,
+    int userSteps = 0,
+  }) async {
+    final teamRef = _teamsRef.doc(teamId);
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(teamRef);
+      if (snapshot.exists) {
+        final data = snapshot.data()!;
+        final currentCount = (data['memberCount'] as num?)?.toInt() ?? 1;
+        final currentSteps = (data['totalSteps'] as num?)?.toInt() ?? 0;
+
+        transaction.update(teamRef, {
+          'memberCount': (currentCount - 1).clamp(0, 9999),
+          'totalSteps': (currentSteps - userSteps).clamp(0, 999999999),
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }
+
+      final userRef = _db.collection('users').doc(userId);
+      transaction.set(
+        userRef,
+        {
+          'userId': userId,
+          'teamId': null,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
     });
   }
 }

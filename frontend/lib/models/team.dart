@@ -20,7 +20,7 @@ class UserProfile {
     required this.district,
     required this.ageGroup,
     this.teamId,
-    this.targetSteps = 8000,
+    this.targetSteps = 4000,
     required this.totalSteps,
     required this.totalDistanceKm,
     required this.createdAt,

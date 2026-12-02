@@ -19,7 +19,7 @@ class WalkLogService {
   static String currentUserName = 'ゲスト';
   static String currentUserDistrict = '渋谷区';
   static String currentUserAgeGroup = '70代';
-  static int currentTargetSteps = 8000;
+  static int currentTargetSteps = 4000;
   static double? currentUserHeightCm;
   static double currentGpsDistanceMeters = 0.0;
   static String currentTeamId = ''; // 現在参加中のチームID（未参加時は ''）
@@ -69,7 +69,11 @@ class WalkLogService {
     final savedTarget = int.tryParse(
       WebMotionHelper.loadLocalData('targetSteps'),
     );
-    if (savedTarget != null && savedTarget > 0) {
+    final isCustomized =
+        WebMotionHelper.loadLocalData('targetStepsCustomized') == 'true';
+    if (savedTarget != null &&
+        savedTarget > 0 &&
+        (isCustomized || savedTarget != 8000)) {
       currentTargetSteps = savedTarget;
     }
 
@@ -196,6 +200,10 @@ class WalkLogService {
       'heightCm': currentUserHeightCm,
       'steps': currentTodaySteps,
     });
+  }
+
+  static void markTargetStepsCustomized() {
+    WebMotionHelper.saveLocalData('targetStepsCustomized', 'true');
   }
 
   /// 現在のプロフィール・歩数・フレンド・チーム状態をスマホ本体（localStorage）へ即座に自動保存
@@ -339,7 +347,7 @@ class WalkLogService {
             'name': name.isEmpty ? id : name,
             'district': (data['district'] ?? '渋谷区').toString(),
             'ageGroup': (data['ageGroup'] ?? '70代').toString(),
-            'targetSteps': (data['targetSteps'] as num?)?.toInt() ?? 8000,
+            'targetSteps': (data['targetSteps'] as num?)?.toInt() ?? 4000,
             'heightCm': (data['heightCm'] as num?)?.toDouble(),
             'steps': (data['todaySteps'] as num?)?.toInt() ?? 0,
           };

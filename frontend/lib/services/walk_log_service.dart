@@ -509,6 +509,21 @@ class WalkLogService {
     return '$y-$m-$d';
   }
 
+  static WalkLog buildDummyEmptyLog() {
+    return WalkLog(
+      walkLogId: '',
+      userId: currentAccountId,
+      district: currentUserDistrict,
+      date: _staticTodayString(),
+      steps: currentTodaySteps,
+      distanceKm: WalkLog.calculateDistanceKm(currentTodaySteps),
+      caloriesKcal: WalkLog.calculateCalories(currentTodaySteps),
+      durationMinutes: WalkLog.calculateEstimatedMinutes(currentTodaySteps),
+      speedMetersPerMin: 0,
+      createdAt: DateTime.now(),
+    );
+  }
+
   Future<WalkLog> saveWalkLog({
     required int steps,
     int? actualSeconds,

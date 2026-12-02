@@ -170,9 +170,9 @@ class RankingService {
     }).toList();
 
     rankings.sort((a, b) {
-      final achievement = b.achievementRate.compareTo(a.achievementRate);
-      if (achievement != 0) {
-        return achievement;
+      final distCmp = b.totalDistanceKm.compareTo(a.totalDistanceKm);
+      if (distCmp != 0) {
+        return distCmp;
       }
 
       final steps = b.totalSteps.compareTo(a.totalSteps);
@@ -194,6 +194,17 @@ class RankingService {
           participantCount: rankings[i].participantCount,
         ),
     ];
+  }
+
+  /// 本日の23区ランキングをFirestoreからリアルタイム監視するストリーム
+  Stream<List<WardRanking>> watchTodayWardRankings() {
+    final today = DateTime.now();
+    final todayStr = _dateString(today);
+    return _firestore
+        .collection('walkLogs')
+        .where('date', isEqualTo: todayStr)
+        .snapshots()
+        .asyncMap((_) => getWardRankings(startDate: today, endDate: today));
   }
 
   /// 区ランキングまたはチームランキングのメンバー順位を取得する。

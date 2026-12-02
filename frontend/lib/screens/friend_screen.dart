@@ -228,32 +228,16 @@ class _FriendScreenState extends State<FriendScreen> {
     String? errorMessage;
     bool isSearching = false;
 
-    // まだフレンドに追加していない登録済み実在アカウント候補を抽出
+    // まだフレンドに追加していない登録済み実在アカウント候補を抽出（IDのみで判定し同名も許可）
     List<Map<String, dynamic>> getAvailableCandidates() {
       final currentMyId = WalkLogService.currentAccountId.toLowerCase();
       final existingIds = _sharedFriendsList
           .map((f) => f['id'].toString().toLowerCase())
           .toSet();
-      final existingNames = _sharedFriendsList
-          .map(
-            (f) => f['name']
-                .toString()
-                .replaceAll(' ', '')
-                .replaceAll('　', '')
-                .toLowerCase(),
-          )
-          .toSet();
 
       return WalkLogService.registeredAccounts.where((acc) {
         final id = acc['accountId'].toString().toLowerCase();
-        final name = acc['name']
-            .toString()
-            .replaceAll(' ', '')
-            .replaceAll('　', '')
-            .toLowerCase();
-        return id != currentMyId &&
-            !existingIds.contains(id) &&
-            !existingNames.contains(name);
+        return id != currentMyId && !existingIds.contains(id);
       }).toList();
     }
 
@@ -302,15 +286,9 @@ class _FriendScreenState extends State<FriendScreen> {
                 return;
               }
 
-              // すでに追加済みかの重複チェック
+              // すでに追加済みかの重複チェック（5桁IDのみで判定し、同名の別IDは追加可能）
               final alreadyAdded = _sharedFriendsList.any(
-                (f) =>
-                    f['id'].toString().toLowerCase() == foundId.toLowerCase() ||
-                    f['name']
-                            .toString()
-                            .replaceAll(' ', '')
-                            .replaceAll('　', '') ==
-                        foundName.replaceAll(' ', '').replaceAll('　', ''),
+                (f) => f['id'].toString().toLowerCase() == foundId.toLowerCase(),
               );
               if (alreadyAdded) {
                 setDialogState(() {

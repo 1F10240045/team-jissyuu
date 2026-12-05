@@ -20,20 +20,54 @@ class _RankingScreenState extends State<RankingScreen> {
   StreamSubscription<List<WardRanking>>? _wardSub;
 
   bool _isLoading = true;
+  DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   List<WardRanking> _wardRankings = [];
   List<MemberRanking> _memberRankings = [];
+
+  bool get _isCurrentMonth {
+    final now = DateTime.now();
+    return _selectedMonth.year == now.year &&
+        _selectedMonth.month == now.month;
+  }
+
+  String _formatDate(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  void _changeMonth(int delta) {
+    final next = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+    final now = DateTime.now();
+    final currentMonth = DateTime(now.year, now.month);
+    if (next.isAfter(currentMonth)) return;
+    setState(() {
+      _selectedMonth = next;
+    });
+    _loadRankings();
+  }
 
   @override
   void initState() {
     super.initState();
     _loadRankings();
     _wardSub = _rankingService.watchTodayWardRankings().listen(
-      (rankings) {
-        if (!mounted || rankings.isEmpty) return;
-        setState(() {
-          _wardRankings = rankings;
-          _isLoading = false;
-        });
+      (_) async {
+        if (!mounted || !_isCurrentMonth) return;
+        try {
+          final startDate =
+              DateTime(_selectedMonth.year, _selectedMonth.month, 1);
+          final endDate =
+              DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
+          final updated = await _rankingService
+              .getWardRankings(startDate: startDate, endDate: endDate)
+              .timeout(const Duration(seconds: 2));
+          if (!mounted || !_isCurrentMonth || updated.isEmpty) return;
+          setState(() {
+            _wardRankings = updated;
+          });
+        } catch (_) {}
       },
       onError: (_) {},
     );
@@ -45,7 +79,7 @@ class _RankingScreenState extends State<RankingScreen> {
     super.dispose();
   }
 
-  /// Firestoreまたは初期シードデータ＋現在のユーザーの歩数を統合してランキングを算出
+  /// 選択された月（1日〜末日）の23区・フレンドランキングをFirestoreから算出
   Future<void> _loadRankings() async {
     setState(() {
       _isLoading = true;
@@ -54,39 +88,59 @@ class _RankingScreenState extends State<RankingScreen> {
     final mySteps = WalkLogService.currentTodaySteps;
     final myDistrict = WalkLogService.currentUserDistrict;
     final myName = WalkLogService.currentUserName;
-    final today = DateTime.now();
+    final startDate = DateTime(_selectedMonth.year, _selectedMonth.month, 1);
+    final endDate = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
+    final startStr = _formatDate(startDate);
+    final endStr = _formatDate(endDate);
 
     List<WardRanking> resolvedWards = [];
     List<MemberRanking> resolvedMembers = [];
 
-    // 1. Firestoreから23区ランキングを取得（1.2秒でタイムアウトしてグルグル防止）
+    // 1. Firestoreから選択月の23区ランキングを取得
     try {
       final firestoreWards = await _rankingService
-          .getWardRankings(startDate: today, endDate: today)
-          .timeout(const Duration(milliseconds: 1200));
+          .getWardRankings(startDate: startDate, endDate: endDate)
+          .timeout(const Duration(seconds: 2));
 
       if (firestoreWards.isNotEmpty) {
         resolvedWards = firestoreWards;
       }
     } catch (_) {
-      // 未接続時はローカルの自分の歩数から算出
+      // 未接続時のフォールバック
     }
 
-    // 2. 23区ランキングの構築（ホーム画面の表彰台と完全連動）
+    // 2. 23区ランキングのフォールバック構築
     if (resolvedWards.isEmpty) {
-      resolvedWards = WalkLogService.computeRealtimeWardRankings();
+      resolvedWards = _isCurrentMonth
+          ? WalkLogService.computeRealtimeWardRankings()
+          : [
+              for (var i = 0; i < tokyo23Wards.length; i++)
+                WardRanking(
+                  rank: i + 1,
+                  district: tokyo23Wards[i],
+                  achievementRate: 0.0,
+                  totalSteps: 0,
+                  totalDistanceKm: 0.0,
+                  participantCount: 0,
+                ),
+            ];
     }
 
-    // 3. フレンド・メンバーランキングの構築（承認済みフレンド＋自分自身の最新歩数に統一）
+    // 3. フレンド・メンバーランキングの構築（承認済みフレンド＋自分自身の選択月合計歩数）
     final myId = WalkLogService.currentAccountId;
     final friendsMap = <String, Map<String, dynamic>>{};
 
     for (final f in WalkLogService.sharedFriendsList) {
       final fid = (f['id'] ?? '').toString();
       if (fid.isNotEmpty && fid != myId) {
-        friendsMap[fid] = Map<String, dynamic>.from(f);
+        friendsMap[fid] = {
+          ...Map<String, dynamic>.from(f),
+          'steps': 0,
+        };
       }
     }
+
+    int resolvedMyMonthSteps = _isCurrentMonth ? mySteps : 0;
 
     try {
       final reqSnap = await FirebaseFirestore.instance
@@ -115,12 +169,45 @@ class _RankingScreenState extends State<RankingScreen> {
           'id': partnerId,
           'name': partnerName,
           'district': partnerDistrict,
-          'steps': (friendsMap[partnerId]?['steps'] as num?)?.toInt() ?? 0,
+          'steps': 0,
         };
       }
 
-      // 承認済みフレンドの最新歩数・名前・区を users コレクションから同期
+      // 選択月の walkLogs を取得して各メンバーの月間合計歩数を算出
+      final logsSnap = await FirebaseFirestore.instance
+          .collection('walkLogs')
+          .where('date', isGreaterThanOrEqualTo: startStr)
+          .where('date', isLessThanOrEqualTo: endStr)
+          .get()
+          .timeout(const Duration(seconds: 2));
+
+      final monthlyStepsByUser = <String, int>{};
+      final todayStr = _formatDate(DateTime.now());
+      int todayLoggedMySteps = 0;
+
+      for (final doc in logsSnap.docs) {
+        final d = doc.data();
+        final uid = (d['userId'] ?? '').toString();
+        final steps = (d['steps'] as num?)?.toInt() ?? 0;
+        final date = (d['date'] ?? '').toString();
+        monthlyStepsByUser[uid] = (monthlyStepsByUser[uid] ?? 0) + steps;
+        if (uid == myId && date == todayStr) {
+          todayLoggedMySteps = steps;
+        }
+      }
+
+      if (_isCurrentMonth) {
+        final baseMySteps = monthlyStepsByUser[myId] ?? 0;
+        resolvedMyMonthSteps = mySteps > todayLoggedMySteps
+            ? baseMySteps - todayLoggedMySteps + mySteps
+            : (baseMySteps > mySteps ? baseMySteps : mySteps);
+      } else {
+        resolvedMyMonthSteps = monthlyStepsByUser[myId] ?? 0;
+      }
+
+      // 承認済みフレンドの最新名前・区と月間合計歩数を同期
       for (final fid in friendsMap.keys.toList()) {
+        friendsMap[fid]!['steps'] = monthlyStepsByUser[fid] ?? 0;
         final userDoc = await FirebaseFirestore.instance
             .collection('users')
             .doc(fid)
@@ -132,8 +219,6 @@ class _RankingScreenState extends State<RankingScreen> {
           if (uName.isNotEmpty) friendsMap[fid]!['name'] = uName;
           final uDist = (u['district'] ?? '').toString();
           if (uDist.isNotEmpty) friendsMap[fid]!['district'] = uDist;
-          friendsMap[fid]!['steps'] =
-              (u['todaySteps'] as num?)?.toInt() ?? friendsMap[fid]!['steps'];
         }
       }
     } catch (_) {}
@@ -152,7 +237,7 @@ class _RankingScreenState extends State<RankingScreen> {
         userId: myId,
         name: '$myName（あなた）',
         district: myDistrict,
-        steps: mySteps,
+        steps: resolvedMyMonthSteps,
       ),
     ];
 
@@ -209,14 +294,53 @@ class _RankingScreenState extends State<RankingScreen> {
           ),
         ),
         backgroundColor: const Color(0xFFF4F6F9),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
+        body: Column(
+          children: [
+            // 月別切り替えバー
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildWardRankingTab(_wardRankings),
-                  _buildMemberRankingTab(_memberRankings),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left, size: 28),
+                    tooltip: '前の月',
+                    onPressed: () => _changeMonth(-1),
+                  ),
+                  Text(
+                    '${_selectedMonth.year}年${_selectedMonth.month}月${_isCurrentMonth ? '（今月）' : ''}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.chevron_right,
+                      size: 28,
+                      color: _isCurrentMonth ? Colors.grey.shade300 : null,
+                    ),
+                    tooltip: '次の月',
+                    onPressed: _isCurrentMonth ? null : () => _changeMonth(1),
+                  ),
                 ],
               ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : TabBarView(
+                      children: [
+                        _buildWardRankingTab(_wardRankings),
+                        _buildMemberRankingTab(_memberRankings),
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

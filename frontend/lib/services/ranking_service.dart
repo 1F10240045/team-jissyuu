@@ -66,7 +66,7 @@ class RankingService {
 
   final FirebaseFirestore _firestore;
 
-  static const int defaultTargetSteps = 8000;
+  static const int defaultTargetSteps = 4000;
 
   /// 指定期間の23区ランキングを取得する。
   /// 達成基準: 期間中の合計歩数 >= ユーザーの目標歩数 × 期間日数

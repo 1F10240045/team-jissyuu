@@ -46,13 +46,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // 年代リスト
   final List<String> _ageGroups = ['50代', '60代', '70代', '80代', '90代+'];
 
-  // 目標歩数リスト
-  final List<int> _stepGoals = [4000, 6000, 8000, 10000];
+  // 目標歩数リスト（シニア向け4000歩基準）
+  final List<int> _stepGoals = [3000, 4000, 6000, 8000];
 
   final String _accountId = WalkLogService.currentAccountId;
   String? _selectedDistrict;
   String? _selectedAgeGroup;
-  int _selectedTargetSteps = 8000;
+  int _selectedTargetSteps = 4000;
   bool _isSaving = false;
 
   @override
@@ -71,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : '70代';
     _selectedTargetSteps = _stepGoals.contains(WalkLogService.currentTargetSteps)
         ? WalkLogService.currentTargetSteps
-        : 8000;
+        : 4000;
   }
 
   double? _parseOptionalHeight() {
@@ -106,6 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     WalkLogService.currentUserAgeGroup = _selectedAgeGroup ?? '70代';
     WalkLogService.currentTargetSteps = _selectedTargetSteps;
     WalkLogService.currentUserHeightCm = _parseOptionalHeight();
+    WalkLogService.markTargetStepsCustomized();
     WalkLogService.persistToLocalStorage();
   }
 

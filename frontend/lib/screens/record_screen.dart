@@ -147,7 +147,7 @@ class _RecordScreenState extends State<RecordScreen> {
   }) {
     final int maxTarget = WalkLogService.currentTargetSteps > peerAverageSteps
         ? WalkLogService.currentTargetSteps
-        : 8000;
+        : 4000;
     final double todayProgress = (todaySteps / maxTarget).clamp(0.0, 1.0);
     final double peerProgress = (peerAverageSteps / maxTarget).clamp(0.0, 1.0);
 

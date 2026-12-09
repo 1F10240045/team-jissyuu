@@ -206,6 +206,20 @@ class WalkLogService {
     WebMotionHelper.saveLocalData('targetStepsCustomized', 'true');
   }
 
+  static void markProfileInitialized() {
+    WebMotionHelper.saveLocalData('profileInitialized', 'true');
+  }
+
+  static bool isProfileInitialized() {
+    if (WebMotionHelper.loadLocalData('profileInitialized') == 'true') {
+      return true;
+    }
+    final savedName = WebMotionHelper.loadLocalData('userName');
+    return savedName.isNotEmpty &&
+        savedName != 'ゲスト' &&
+        savedName != 'テストユーザー';
+  }
+
   /// 現在のプロフィール・歩数・フレンド・チーム状態をスマホ本体（localStorage）へ即座に自動保存
   static void persistToLocalStorage() {
     WebMotionHelper.saveLocalData('todayDate', _staticTodayString());

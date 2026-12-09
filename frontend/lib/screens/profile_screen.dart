@@ -107,11 +107,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     WalkLogService.currentTargetSteps = _selectedTargetSteps;
     WalkLogService.currentUserHeightCm = _parseOptionalHeight();
     WalkLogService.markTargetStepsCustomized();
+    if (newName != 'ゲスト') {
+      WalkLogService.markProfileInitialized();
+    }
     WalkLogService.persistToLocalStorage();
   }
 
   Future<void> _saveProfile({bool showToast = true}) async {
     _autoSaveLocal();
+    WalkLogService.markProfileInitialized();
 
     setState(() {
       _isSaving = true;

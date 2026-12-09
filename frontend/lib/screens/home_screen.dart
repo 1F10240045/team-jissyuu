@@ -118,20 +118,49 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: Colors.blue.shade200),
                   ),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         '🍎 iPhone（Safari）の方',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 4),
-                      Text(
-                        '1. 画面下の共有マーク（□に↑）を押す\n2.「ホーム画面に追加」を選ぶ\n※LINEの中で開いている場合は、先に右下のマークから「Safariで開く」を押してください。',
-                        style: TextStyle(fontSize: 13, color: Colors.black87),
+                      const SizedBox(height: 6),
+                      Text.rich(
+                        TextSpan(
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.black87,
+                            height: 1.5,
+                          ),
+                          children: [
+                            const TextSpan(text: '1. 画面下の '),
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: Colors.blue.shade200,
+                                  ),
+                                ),
+                                child: Image.asset(
+                                  'assets/images/ios_share_icon.png',
+                                  width: 22,
+                                  height: 22,
+                                ),
+                              ),
+                            ),
+                            const TextSpan(
+                              text: ' を押す\n2.「ホーム画面に追加」を選ぶ',
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

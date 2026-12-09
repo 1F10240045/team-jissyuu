@@ -71,19 +71,81 @@ class _HomeScreenState extends State<HomeScreen> {
       onError: (_) {},
     );
 
-    if (kIsWeb &&
-        !WebMotionHelper.isStandaloneMode() &&
-        WebMotionHelper.loadLocalData('hideAddToHomeGuide') != 'true') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _showAddToHomeGuideDialog();
-        }
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (kIsWeb &&
+          !WebMotionHelper.isStandaloneMode() &&
+          WebMotionHelper.loadLocalData('hideAddToHomeGuide') != 'true') {
+        await _showAddToHomeGuideDialog();
+      }
+      if (mounted) {
+        _maybeShowInitialProfilePrompt();
+      }
+    });
   }
 
-  void _showAddToHomeGuideDialog() {
-    showDialog(
+  Future<void> _maybeShowInitialProfilePrompt() async {
+    if (WalkLogService.isProfileInitialized()) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.person_pin, color: AppTheme.primaryColor, size: 28),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '最初にプロフィールを設定！',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: const Text(
+            'あなたの「お名前」と「所属する区」を設定すると、23区対抗ランキングやフレンド・チーム機能が使えるようになります。',
+            style: TextStyle(fontSize: 15, color: Colors.black87, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                WalkLogService.markProfileInitialized();
+                Navigator.pop(dialogContext);
+              },
+              child: const Text(
+                'あとで',
+                style: TextStyle(color: Colors.grey, fontSize: 14),
+              ),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.edit),
+              label: const Text(
+                '設定をはじめる',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _navigateAndRefresh(const ProfileScreen());
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showAddToHomeGuideDialog() {
+    return showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(

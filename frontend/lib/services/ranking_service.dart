@@ -207,6 +207,21 @@ class RankingService {
         .asyncMap((_) => getWardRankings(startDate: today, endDate: today));
   }
 
+  /// 今月の23区ランキング（1日〜末日累計）をFirestoreからリアルタイム監視するストリーム
+  Stream<List<WardRanking>> watchCurrentMonthWardRankings() {
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month, 1);
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    final startStr = _dateString(monthStart);
+    return _firestore
+        .collection('walkLogs')
+        .where('date', isGreaterThanOrEqualTo: startStr)
+        .snapshots()
+        .asyncMap(
+          (_) => getWardRankings(startDate: monthStart, endDate: monthEnd),
+        );
+  }
+
   /// 区ランキングまたはチームランキングのメンバー順位を取得する。
   Future<List<MemberRanking>> getMemberRankings({
     required DateTime startDate,

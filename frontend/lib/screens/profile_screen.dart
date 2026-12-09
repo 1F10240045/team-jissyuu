@@ -96,8 +96,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return null;
   }
 
-  /// 入力や選択が変わるたびに、ボタン不要でスマホ本体（localStorage）へ即座に自動保存
-  void _autoSaveLocal() {
+  /// 入力・選択内容をスマホ本体（localStorage）とFirestoreへ保存
+  Future<void> _saveProfile({bool showToast = true}) async {
     final newName = _nameController.text.trim().isEmpty
         ? 'ゲスト'
         : _nameController.text.trim();
@@ -107,15 +107,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     WalkLogService.currentTargetSteps = _selectedTargetSteps;
     WalkLogService.currentUserHeightCm = _parseOptionalHeight();
     WalkLogService.markTargetStepsCustomized();
-    if (newName != 'ゲスト') {
-      WalkLogService.markProfileInitialized();
-    }
-    WalkLogService.persistToLocalStorage();
-  }
-
-  Future<void> _saveProfile({bool showToast = true}) async {
-    _autoSaveLocal();
     WalkLogService.markProfileInitialized();
+    WalkLogService.persistToLocalStorage();
 
     setState(() {
       _isSaving = true;
@@ -147,11 +140,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (showToast) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ スマホ本体に設定を自動保存しました！'),
+            content: Text('✅ プロフィールを保存しました！'),
             backgroundColor: AppTheme.primaryColor,
             duration: Duration(seconds: 2),
           ),
         );
+      }
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
       }
     }
   }
@@ -210,7 +206,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        '🪪 このスマホの専用フレンドID（自動保存中）',
+                        '🪪 このスマホの専用フレンドID',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -253,7 +249,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 18),
 
-            // 名前入力欄（入力するだけで自動保存・最大12文字制限）
+            // 名前入力欄（最大12文字制限）
             const Text(
               '名前（ニックネーム・12文字以内）',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -262,15 +258,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextField(
               controller: _nameController,
               maxLength: 12,
-              onChanged: (_) => _autoSaveLocal(),
               decoration: const InputDecoration(
-                hintText: '例: たろう（入力すると自動で保存されます）',
+                hintText: '例: たろう',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 18),
 
-            // 所属区選択 (選ぶだけで自動保存)
+            // 所属区選択
             const Text(
               '所属する区',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -292,12 +287,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 setState(() {
                   _selectedDistrict = value;
                 });
-                _autoSaveLocal();
               },
             ),
             const SizedBox(height: 18),
 
-            // 年代選択 (選ぶだけで自動保存)
+            // 年代選択
             const Text(
               '年代',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -315,7 +309,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       setState(() {
                         _selectedAgeGroup = age;
                       });
-                      _autoSaveLocal();
                     }
                   },
                 );
@@ -336,7 +329,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) {
                 setState(() {});
-                _autoSaveLocal();
               },
               decoration: InputDecoration(
                 hintText: '未入力時は年代平均から歩幅を自動計算（例: 160）',
@@ -352,7 +344,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           setState(() {
                             _heightController.clear();
                           });
-                          _autoSaveLocal();
                         },
                       )
                     : null,
@@ -393,7 +384,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 18),
 
-            // 1日の目標歩数 (選ぶだけで自動保存)
+            // 1日の目標歩数
             const Text(
               '1日の目標歩数',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -411,34 +402,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       setState(() {
                         _selectedTargetSteps = steps;
                       });
-                      _autoSaveLocal();
                     }
                   },
                 );
               }).toList(),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 28),
 
             // 保存ボタン
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 56,
               child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                  elevation: 3,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 onPressed: _isSaving
                     ? null
                     : () async {
                         await _saveProfile(showToast: true);
                       },
-                icon: const Icon(Icons.check_circle_outline),
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.save, size: 24),
                 label: Text(
-                  _isSaving ? '保存中...' : '設定を保存する（変更時に自動保存済み）',
+                  _isSaving ? '保存中...' : '保存する',
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ),
             ),
+            const SizedBox(height: 16),
           ],
         ),
       ),

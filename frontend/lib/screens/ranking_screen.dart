@@ -373,6 +373,11 @@ class _RankingScreenState extends State<RankingScreen> {
     final first = wardList[0];
     final second = wardList[1];
     final third = wardList[2];
+    final maxDist = first.totalDistanceKm;
+    double calcBarH(double dist) {
+      if (maxDist <= 0) return 44.0;
+      return 44.0 + 76.0 * (dist / maxDist).clamp(0.0, 1.0);
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -396,9 +401,24 @@ class _RankingScreenState extends State<RankingScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildPodiumItem(second.district, '2位', Colors.grey.shade400, 90),
-              _buildPodiumItem(first.district, '1位', Colors.amber, 120),
-              _buildPodiumItem(third.district, '3位', Colors.brown.shade300, 75),
+              _buildPodiumItem(
+                second.district,
+                '2位',
+                Colors.grey.shade400,
+                calcBarH(second.totalDistanceKm),
+              ),
+              _buildPodiumItem(
+                first.district,
+                '1位',
+                Colors.amber,
+                calcBarH(first.totalDistanceKm),
+              ),
+              _buildPodiumItem(
+                third.district,
+                '3位',
+                Colors.brown.shade300,
+                calcBarH(third.totalDistanceKm),
+              ),
             ],
           ),
         ],

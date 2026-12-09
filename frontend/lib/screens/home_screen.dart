@@ -57,11 +57,14 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _topWards = _buildFallbackTopWards();
     _refreshHomeData();
-    _wardSub = _rankingService.watchTodayWardRankings().listen(
+    _wardSub = _rankingService.watchCurrentMonthWardRankings().listen(
       (rankings) {
         if (!mounted || rankings.isEmpty) return;
+        final hasAnySteps = rankings.any((r) => r.totalSteps > 0);
         setState(() {
-          _topWards = rankings.take(3).toList();
+          _topWards = hasAnySteps
+              ? rankings.take(3).toList()
+              : _buildFallbackTopWards();
           _isLoadingRanking = false;
         });
       },
@@ -291,8 +294,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final now = DateTime.now();
+      final monthStart = DateTime(now.year, now.month, 1);
+      final monthEnd = DateTime(now.year, now.month + 1, 0);
       final rankings = await _rankingService
-          .getWardRankings(startDate: now, endDate: now)
+          .getWardRankings(startDate: monthStart, endDate: monthEnd)
           .timeout(const Duration(seconds: 2));
 
       final hasAnySteps = rankings.any((r) => r.totalSteps > 0);
@@ -536,6 +541,21 @@ class _HomeScreenState extends State<HomeScreen> {
                                   44.0,
                                   96.0,
                                 );
+                                // 案1：1位の距離を基準にした比例計算＋最低高さ保証
+                                final maxDist = _topWards.isNotEmpty
+                                    ? _topWards[0].totalDistanceKm
+                                    : 0.0;
+                                final minBarH =
+                                    (availH * 0.22).clamp(16.0, 20.0);
+                                final maxExtraH =
+                                    (availH * 0.42).clamp(24.0, 36.0);
+                                double calcBarHeight(double distKm) {
+                                  if (maxDist <= 0) return minBarH;
+                                  return minBarH +
+                                      maxExtraH *
+                                          (distKm / maxDist).clamp(0.0, 1.0);
+                                }
+
                                 return Column(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -550,12 +570,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                           size: 16,
                                         ),
                                         const SizedBox(width: 4),
-                                        const Flexible(
+                                        Flexible(
                                           child: Text(
-                                            '23区対抗 トップ3',
+                                            '23区対抗 トップ3（${DateTime.now().month}月）',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
+                                            style: const TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
                                               color: Colors.black87,
@@ -587,8 +607,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 _topWards[1].district,
                                                 _topWards[1].rank,
                                                 _topWards[1].totalDistanceKm,
-                                                (availH * 0.34)
-                                                    .clamp(20.0, 32.0),
+                                                calcBarHeight(
+                                                  _topWards[1].totalDistanceKm,
+                                                ),
                                               ),
                                             ),
                                           const SizedBox(width: 4),
@@ -598,8 +619,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 _topWards[0].district,
                                                 _topWards[0].rank,
                                                 _topWards[0].totalDistanceKm,
-                                                (availH * 0.46)
-                                                    .clamp(26.0, 44.0),
+                                                calcBarHeight(
+                                                  _topWards[0].totalDistanceKm,
+                                                ),
                                               ),
                                             ),
                                           const SizedBox(width: 4),
@@ -609,8 +631,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 _topWards[2].district,
                                                 _topWards[2].rank,
                                                 _topWards[2].totalDistanceKm,
-                                                (availH * 0.25)
-                                                    .clamp(16.0, 24.0),
+                                                calcBarHeight(
+                                                  _topWards[2].totalDistanceKm,
+                                                ),
                                               ),
                                             ),
                                         ],

@@ -15,6 +15,9 @@ external void _saveAppLocalData(JSString key, JSString value);
 @JS('loadAppLocalData')
 external JSString _loadAppLocalData(JSString key);
 
+@JS('isStandalonePwa')
+external JSBoolean _isStandalonePwa();
+
 /// Web環境（iPhone Safari / LINE内ブラウザ / Android Chrome）用の実装
 Future<String> requestMotionPermissionImpl() async {
   try {
@@ -52,5 +55,13 @@ String loadLocalDataImpl(String key) {
     return _loadAppLocalData(key.toJS).toDart;
   } catch (_) {
     return '';
+  }
+}
+
+bool isStandaloneModeImpl() {
+  try {
+    return _isStandalonePwa().toDart;
+  } catch (_) {
+    return false;
   }
 }

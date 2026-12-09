@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/dummy_data.dart';
@@ -9,6 +10,7 @@ import '../main.dart';
 import '../models/walk_log.dart';
 import '../services/ranking_service.dart';
 import '../services/walk_log_service.dart';
+import '../services/web_motion_helper.dart';
 import '../theme/app_theme.dart';
 import 'exercise_screen.dart';
 import 'friend_screen.dart';
@@ -64,6 +66,128 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       },
       onError: (_) {},
+    );
+
+    if (kIsWeb &&
+        !WebMotionHelper.isStandaloneMode() &&
+        WebMotionHelper.loadLocalData('hideAddToHomeGuide') != 'true') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showAddToHomeGuideDialog();
+        }
+      });
+    }
+  }
+
+  void _showAddToHomeGuideDialog() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.add_to_home_screen, color: AppTheme.primaryColor, size: 28),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'ホーム画面に追加しよう！',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'スマホのホーム画面に追加すると、普通のアプリのようにアイコンからすぐ開けるようになります。',
+                  style: TextStyle(fontSize: 14, color: Colors.black87),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '🍎 iPhone（Safari）の方',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '1. 画面下の共有マーク（□に↑）を押す\n2.「ホーム画面に追加」を選ぶ\n※LINEの中で開いている場合は、先に右下のマークから「Safariで開く」を押してください。',
+                        style: TextStyle(fontSize: 13, color: Colors.black87),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.green.shade200),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '🤖 Android（Chrome）の方',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '右上の「⋮」メニューを押して「ホーム画面に追加」または「アプリをインストール」を選びます。',
+                        style: TextStyle(fontSize: 13, color: Colors.black87),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                WebMotionHelper.saveLocalData('hideAddToHomeGuide', 'true');
+                Navigator.pop(dialogContext);
+              },
+              child: const Text(
+                '今後は表示しない',
+                style: TextStyle(color: Colors.grey, fontSize: 14),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('わかった', style: TextStyle(fontSize: 15)),
+            ),
+          ],
+        );
+      },
     );
   }
 

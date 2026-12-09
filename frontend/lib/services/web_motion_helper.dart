@@ -17,4 +17,7 @@ class WebMotionHelper {
 
   /// スマホのブラウザ(localStorage)からデータを自動読み込み
   static String loadLocalData(String key) => loadLocalDataImpl(key);
+
+  /// ホーム画面に追加済み（スタンドアロンモード）かどうか
+  static bool isStandaloneMode() => isStandaloneModeImpl();
 }

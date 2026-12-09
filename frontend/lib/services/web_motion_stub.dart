@@ -14,3 +14,5 @@ void saveLocalDataImpl(String key, String value) {
 String loadLocalDataImpl(String key) {
   return _memoryStorage[key] ?? '';
 }
+
+bool isStandaloneModeImpl() => false;

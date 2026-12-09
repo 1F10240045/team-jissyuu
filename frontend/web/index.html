@@ -238,6 +238,19 @@
       }
     };
 
+    // ホーム画面に追加済み（PWAスタンドアロンモード）か判定
+    window.isStandalonePwa = function() {
+      try {
+        if (window.navigator && window.navigator.standalone === true) {
+          return true;
+        }
+        if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    };
+
     // 古いService Workerのキャッシュ自動解除
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(registrations) {

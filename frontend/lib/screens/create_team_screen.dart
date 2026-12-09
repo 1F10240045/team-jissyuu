@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/ranking_service.dart';
 import '../services/walk_log_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/team_tutorial_dialog.dart';
 
 class CreateTeamScreen extends StatefulWidget {
   final Function(String name, String district, String description) onSubmit;
@@ -50,7 +51,22 @@ class _CreateTeamScreenState extends State<CreateTeamScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('新しいチームを作成')),
+      appBar: AppBar(
+        title: const Text('新しいチームを作成'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => TeamTutorialDialog.show(context),
+            icon: const Icon(Icons.help_outline, color: Colors.white),
+            label: const Text(
+              '作り方',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Form(
@@ -58,6 +74,52 @@ class _CreateTeamScreenState extends State<CreateTeamScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // 地域とのつながりを意識したチーム作りのヒントカード
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 18),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.lightbulb_outline,
+                          color: AppTheme.primaryColor,
+                          size: 20,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          '地域の仲間が集まりやすいコツ',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primaryColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      '・チーム名に身近な公園・商店街・町名を入れる\n'
+                      '・紹介文に「朝ゆっくり歩く」「週3回目標」などペースを書く\n'
+                      '※ 作ったチームは同じ地域の仲間に共有され、チャットで応援し合えます！',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               TextFormField(
                 controller: _nameController,
                 maxLength: 20,

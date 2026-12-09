@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/team.dart';
 import '../services/walk_log_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/team_tutorial_dialog.dart';
 
-class TeamListScreen extends StatelessWidget {
+class TeamListScreen extends StatefulWidget {
   final List<Team> teams;
   final Function(Team) onSelectTeam;
   final VoidCallback onCreateNew;
@@ -17,14 +18,54 @@ class TeamListScreen extends StatelessWidget {
   });
 
   @override
+  State<TeamListScreen> createState() => _TeamListScreenState();
+}
+
+class _TeamListScreenState extends State<TeamListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // 初回表示時のみチームの作り方チュートリアルを自動表示する
+    if (!WalkLogService.hasSeenTeamTutorial()) {
+      WalkLogService.markTeamTutorialSeen();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        TeamTutorialDialog.show(
+          context,
+          onStartCreate: widget.onCreateNew,
+        );
+      });
+    }
+  }
+
+  void _openTutorial() {
+    TeamTutorialDialog.show(
+      context,
+      onStartCreate: widget.onCreateNew,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final teams = widget.teams;
     return Scaffold(
       appBar: AppBar(
         title: const Text('チーム一覧'),
         actions: [
+          TextButton.icon(
+            onPressed: _openTutorial,
+            icon: const Icon(Icons.help_outline, color: Colors.white),
+            label: const Text(
+              '作り方',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.add),
-            onPressed: onCreateNew,
+            onPressed: widget.onCreateNew,
             tooltip: '新規作成',
           ),
         ],
@@ -44,11 +85,40 @@ class TeamListScreen extends StatelessWidget {
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     const Text(
-                      '右上の「＋」ボタンから新しいチームを作成できます',
+                      '同じ地域の仲間とチームを作って、\n毎日のウォーキングを楽しく続けましょう！',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 14, color: Colors.black54),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: widget.onCreateNew,
+                      icon: const Icon(Icons.group_add),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      label: const Text(
+                        '新しいチームを作る',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _openTutorial,
+                      icon: const Icon(Icons.help_outline),
+                      label: const Text('チームの作り方を見る'),
                     ),
                   ],
                 ),
@@ -151,13 +221,13 @@ class TeamListScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              onTap: () => onSelectTeam(team),
+              onTap: () => widget.onSelectTeam(team),
             ),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: onCreateNew,
+        onPressed: widget.onCreateNew,
         backgroundColor: AppTheme.primaryColor,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.group_add),

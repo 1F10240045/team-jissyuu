@@ -210,6 +210,14 @@ class WalkLogService {
     WebMotionHelper.saveLocalData('profileInitialized', 'true');
   }
 
+  static void markTeamTutorialSeen() {
+    WebMotionHelper.saveLocalData('teamTutorialSeen', 'true');
+  }
+
+  static bool hasSeenTeamTutorial() {
+    return WebMotionHelper.loadLocalData('teamTutorialSeen') == 'true';
+  }
+
   static bool isProfileInitialized() {
     if (WebMotionHelper.loadLocalData('profileInitialized') == 'true') {
       return true;

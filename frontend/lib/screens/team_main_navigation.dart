@@ -50,27 +50,11 @@ class _TeamMainNavigationState extends State<TeamMainNavigation> {
     final now = DateTime.now();
     final newTeamId = 'team_${now.millisecondsSinceEpoch}';
 
-    // 自分が以前参加していたチームがあれば人数を-1調整
+    // 自分が以前参加していたチームがあれば人数を-1調整（0名になった場合は自動削除）
     final prevTeamId = WalkLogService.currentTeamId;
     final mySteps = WalkLogService.currentTodaySteps;
     if (prevTeamId.isNotEmpty) {
-      final prevIdx = WalkLogService.sharedTeamsList.indexWhere(
-        (t) => t.teamId == prevTeamId,
-      );
-      if (prevIdx >= 0) {
-        final prev = WalkLogService.sharedTeamsList[prevIdx];
-        WalkLogService.sharedTeamsList[prevIdx] = Team(
-          teamId: prev.teamId,
-          name: prev.name,
-          district: prev.district,
-          description: prev.description,
-          managerUserId: prev.managerUserId,
-          memberCount: (prev.memberCount - 1).clamp(1, 9999),
-          totalSteps: (prev.totalSteps - mySteps).clamp(0, 999999999),
-          createdAt: prev.createdAt,
-          updatedAt: now,
-        );
-      }
+      WalkLogService.removeMemberFromLocalTeam(prevTeamId, mySteps);
     }
 
     final newTeam = Team(

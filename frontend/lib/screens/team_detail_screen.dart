@@ -71,7 +71,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
     final mySteps = WalkLogService.currentTodaySteps;
 
     if (isJoined) {
-      // 参加中のチームから退会する
+      // 参加中のチームから退会する（0名になった場合は自動削除）
+      final deleted = WalkLogService.removeMemberFromLocalTeam(
+        _currentTeam.teamId,
+        mySteps,
+      );
       final updated = Team(
         teamId: _currentTeam.teamId,
         name: _currentTeam.name,
@@ -88,7 +92,6 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
         _currentTeam = updated;
         WalkLogService.currentTeamId = '';
       });
-      _updateSharedList(updated);
       WalkLogService.persistToLocalStorage();
       widget.onTeamUpdated?.call();
 
@@ -102,31 +105,22 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('「${_currentTeam.name}」から退会しました'),
+          content: Text(
+            deleted || updated.memberCount <= 0
+                ? 'メンバーが0名になったため「${_currentTeam.name}」を削除しました'
+                : '「${_currentTeam.name}」から退会しました',
+          ),
           backgroundColor: Colors.blueGrey,
         ),
       );
+      if (deleted || updated.memberCount <= 0) {
+        Navigator.of(context).pop();
+      }
     } else {
-      // 別のチームに参加していた場合は前のチームの人数を-1してから新チームに参加
+      // 別のチームに参加していた場合は前のチームの人数を-1（0名なら削除）してから新チームに参加
       final prevTeamId = WalkLogService.currentTeamId;
       if (prevTeamId.isNotEmpty && prevTeamId != _currentTeam.teamId) {
-        final prevIdx = WalkLogService.sharedTeamsList.indexWhere(
-          (t) => t.teamId == prevTeamId,
-        );
-        if (prevIdx >= 0) {
-          final prev = WalkLogService.sharedTeamsList[prevIdx];
-          WalkLogService.sharedTeamsList[prevIdx] = Team(
-            teamId: prev.teamId,
-            name: prev.name,
-            district: prev.district,
-            description: prev.description,
-            managerUserId: prev.managerUserId,
-            memberCount: (prev.memberCount - 1).clamp(0, 9999),
-            totalSteps: (prev.totalSteps - mySteps).clamp(0, 999999999),
-            createdAt: prev.createdAt,
-            updatedAt: DateTime.now(),
-          );
-        }
+        WalkLogService.removeMemberFromLocalTeam(prevTeamId, mySteps);
       }
 
       final updated = Team(

@@ -226,6 +226,33 @@ class WalkLogService {
     return WebMotionHelper.loadLocalData('teamPromptSeen') == 'true';
   }
 
+  /// ローカルのチーム一覧から指定チームのメンバー数を1名減らし、0名になったら削除する（削除時はtrue）
+  static bool removeMemberFromLocalTeam(String teamId, int userSteps) {
+    if (teamId.isEmpty) return false;
+    final idx = sharedTeamsList.indexWhere((t) => t.teamId == teamId);
+    if (idx < 0) return false;
+
+    final target = sharedTeamsList[idx];
+    final nextCount = (target.memberCount - 1).clamp(0, 9999);
+    if (nextCount <= 0) {
+      sharedTeamsList.removeAt(idx);
+      return true;
+    }
+
+    sharedTeamsList[idx] = Team(
+      teamId: target.teamId,
+      name: target.name,
+      district: target.district,
+      description: target.description,
+      managerUserId: target.managerUserId,
+      memberCount: nextCount,
+      totalSteps: (target.totalSteps - userSteps).clamp(0, 999999999),
+      createdAt: target.createdAt,
+      updatedAt: DateTime.now(),
+    );
+    return false;
+  }
+
   static bool isProfileInitialized() {
     if (WebMotionHelper.loadLocalData('profileInitialized') == 'true') {
       return true;

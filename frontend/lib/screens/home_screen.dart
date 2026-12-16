@@ -79,13 +79,85 @@ class _HomeScreenState extends State<HomeScreen> {
         await _showAddToHomeGuideDialog();
       }
       if (mounted) {
-        _maybeShowInitialProfilePrompt();
+        if (!WalkLogService.isProfileInitialized()) {
+          await _maybeShowInitialProfilePrompt();
+        } else {
+          await _maybeShowInitialTeamPrompt();
+        }
       }
     });
   }
 
   Future<void> _maybeShowInitialProfilePrompt() async {
     if (WalkLogService.isProfileInitialized()) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.person_pin, color: AppTheme.primaryColor, size: 28),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '最初にプロフィールを設定！',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: const Text(
+              'あなたの「お名前」と「所属する区」を設定すると、23区対抗ランキングや地域のチーム機能が使えるようになります。',
+              style:
+                  TextStyle(fontSize: 15, color: Colors.black87, height: 1.4),
+            ),
+            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            actions: [
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit),
+                  label: const Text(
+                    '設定をはじめる',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () async {
+                    Navigator.pop(dialogContext);
+                    await _navigateAndRefresh(const ProfileScreen());
+                    if (mounted) {
+                      await _maybeShowInitialTeamPrompt();
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _maybeShowInitialTeamPrompt() async {
+    if (!WalkLogService.isProfileInitialized()) return;
+    if (WalkLogService.currentTeamId.isNotEmpty) return;
+    if (WalkLogService.hasSeenTeamPrompt()) return;
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -98,45 +170,65 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           title: const Row(
             children: [
-              Icon(Icons.person_pin, color: AppTheme.primaryColor, size: 28),
+              Icon(Icons.groups, color: AppTheme.primaryColor, size: 30),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '最初にプロフィールを設定！',
+                  '次は地域のチームへ！',
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
           content: const Text(
-            'あなたの「お名前」と「所属する区」を設定すると、23区対抗ランキングやフレンド・チーム機能が使えるようになります。',
-            style: TextStyle(fontSize: 15, color: Colors.black87, height: 1.4),
+            'プロフィール設定ありがとうございます！\n\n'
+            '同じ区やご近所の仲間とチームを作ると、毎日の歩数を応援し合いながら楽しく続けられます。\n'
+            'まずはチームの作り方を見て、参加・作成してみましょう！',
+            style: TextStyle(fontSize: 15, color: Colors.black87, height: 1.45),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           actions: [
-            TextButton(
-              onPressed: () {
-                WalkLogService.markProfileInitialized();
-                Navigator.pop(dialogContext);
-              },
-              child: const Text(
-                'あとで',
-                style: TextStyle(color: Colors.grey, fontSize: 14),
-              ),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(Icons.edit),
-              label: const Text(
-                '設定をはじめる',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _navigateAndRefresh(const ProfileScreen());
-              },
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () {
+                    WalkLogService.markTeamPromptSeen();
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text(
+                    'あとで',
+                    style: TextStyle(color: Colors.grey, fontSize: 14),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.group_add),
+                      label: const Text(
+                        'チームを見る・作る →',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      onPressed: () {
+                        WalkLogService.markTeamPromptSeen();
+                        Navigator.pop(dialogContext);
+                        _navigateAndRefresh(const TeamMainNavigation());
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -553,38 +645,91 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // チームボタン
-                      InkWell(
-                        onTap: () =>
-                            _navigateAndRefresh(const TeamMainNavigation()),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.green, width: 1.5),
-                          ),
-                          child: const Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.groups, size: 26, color: Colors.green),
-                              SizedBox(height: 2),
-                              Text(
-                                'チーム',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.green,
-                                ),
+                      // チームボタン（未参加時は緑塗りで目立たせ、参加中は参加中バッジを表示）
+                      Builder(
+                        builder: (context) {
+                          final hasTeam =
+                              WalkLogService.currentTeamId.isNotEmpty;
+                          return InkWell(
+                            onTap: () =>
+                                _navigateAndRefresh(const TeamMainNavigation()),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
                               ),
-                            ],
-                          ),
-                        ),
+                              decoration: BoxDecoration(
+                                color: hasTeam
+                                    ? Colors.green.shade50
+                                    : AppTheme.primaryColor,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppTheme.primaryColor,
+                                  width: 2,
+                                ),
+                                boxShadow: hasTeam
+                                    ? null
+                                    : const [
+                                        BoxShadow(
+                                          color: Colors.black12,
+                                          blurRadius: 4,
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.groups,
+                                    size: 32,
+                                    color: hasTeam
+                                        ? AppTheme.primaryColor
+                                        : Colors.white,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'チーム',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: hasTeam
+                                          ? AppTheme.primaryColor
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: hasTeam
+                                          ? AppTheme.primaryColor
+                                              .withValues(alpha: 0.15)
+                                          : Colors.white
+                                              .withValues(alpha: 0.25),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      hasTeam ? '参加中' : '作ろう！',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: hasTeam
+                                            ? AppTheme.primaryColor
+                                            : Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
 
                       const SizedBox(width: 8),
